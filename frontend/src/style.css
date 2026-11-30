@@ -51,6 +51,11 @@ button:hover, .button:hover { background: var(--forest-dark); }
 button:disabled { opacity: 0.6; cursor: default; }
 button.secondary { background: #e9e3d6; color: var(--ink) !important; }
 button.link { background: none; padding: 0; color: #e8efe2 !important; font-weight: 400; }
+main button.link { color: var(--forest) !important; font-size: 0.85rem; }
+main button.link:hover { text-decoration: underline; background: none; }
+button.danger { background: var(--danger); }
+button.danger:hover { background: #a11f1f; }
+.leaflet-popup-content button { padding: 0.25rem 0.6rem; font-size: 0.8rem; margin-top: 0.4rem; }
 .button.small { padding: 0.35rem 0.8rem; font-size: 0.9rem; }
 
 label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.75rem; }

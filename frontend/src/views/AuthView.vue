@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { post } from '../api/client'
 import type { AuthToken } from '../api/types'
 import { auth } from '../stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const mode = ref<'login' | 'register'>('login')
 const email = ref('demo@atlas.pl')
 const userName = ref('')
@@ -26,7 +27,7 @@ async function submit() {
             password: password.value,
           })
     auth.signIn(token)
-    router.push('/mapa')
+    router.push(typeof route.query.next === 'string' ? route.query.next : '/mapa')
   } catch (e) {
     error.value = (e as Error).message
   } finally {

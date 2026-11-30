@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import L from 'leaflet'
-import { api } from '../api/client'
+import { useRoute, useRouter } from 'vue-router'
+import { api, del, query } from '../api/client'
 import type { Finding, Forecast, Heatmap, Species } from '../api/types'
 import { auth } from '../stores/auth'
 import ForecastPanel from '../components/ForecastPanel.vue'
@@ -12,10 +13,13 @@ const map = shallowRef<L.Map>()
 const findingsLayer = L.layerGroup()
 const heatLayer = L.layerGroup()
 let pointMarker: L.Marker | null = null
+const route = useRoute()
+const router = useRouter()
 
 const species = ref<Species[]>([])
-const speciesFilter = ref('')
+const speciesFilter = ref(typeof route.query.species === 'string' ? route.query.species : '')
 const days = ref(30)
+const mineOnly = ref(false)
 const showHeat = ref(true)
 const findingsCount = ref(0)
 const heatSource = ref('')
@@ -32,13 +36,8 @@ function bbox() {
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-function query(params: Record<string, string | number>) {
-  return new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()
-}
-
 async function loadFindings() {
-  const params: Record<string, string | number> = { ...bbox(), days: days.value }
-  if (speciesFilter.value) params.species = speciesFilter.value
+  const params = { ...bbox(), days: days.value, species: speciesFilter.value, mine: mineOnly.value || undefined }
   try {
     const findings = await api<Finding[]>(`/map/findings?${query(params)}`)
     findingsLayer.clearLayers()
@@ -51,15 +50,69 @@ async function loadFindings() {
         fillColor: f.color,
         fillOpacity: 0.95,
       })
-        .bindPopup(
-          `<strong>${escapeHtml(f.speciesName)}</strong><br>${new Date(f.foundAt).toLocaleDateString('pl-PL')} · ${escapeHtml(f.authorName)}` +
-            (f.note ? `<br><em>${escapeHtml(f.note)}</em>` : ''),
-        )
+        .bindPopup(() => popupFor(f))
         .addTo(findingsLayer)
     }
     error.value = ''
   } catch (e) {
     error.value = `Mapa: ${(e as Error).message}`
+  }
+}
+
+/** Popup znaleziska: opis, link do wątku na forum i usuwanie (autor / moderator). */
+function popupFor(f: Finding) {
+  const element = document.createElement('div')
+  element.innerHTML =
+    `<strong>${escapeHtml(f.speciesName)}</strong><br>${new Date(f.foundAt).toLocaleDateString('pl-PL')} · ${escapeHtml(f.authorName)}` +
+    (f.note ? `<br><em>${escapeHtml(f.note)}</em>` : '')
+
+  const actions = document.createElement('div')
+  const discuss = document.createElement('button')
+  discuss.textContent = 'Dyskusja na forum'
+  discuss.onclick = () => openThread(f.id)
+  actions.append(discuss)
+
+  if (auth.canManage(f.authorId)) {
+    const remove = document.createElement('button')
+    remove.textContent = 'Usuń'
+    remove.className = 'danger'
+    remove.style.marginLeft = '0.4rem'
+    remove.onclick = () => removeFinding(f)
+    actions.append(remove)
+  }
+  element.append(actions)
+  return element
+}
+
+async function openThread(findingId: string) {
+  try {
+    const { id } = await api<{ id: string }>(`/forum/threads/by-finding/${findingId}`)
+    router.push(`/forum/${id}`)
+  } catch {
+    error.value = 'Wątek dla tego znaleziska jeszcze nie powstał (forum przetwarza zdarzenie) albo został usunięty.'
+  }
+}
+
+async function removeFinding(f: Finding) {
+  if (!confirm(`Usunąć znalezisko „${f.speciesName}”?`)) return
+  try {
+    await del(`/map/findings/${f.id}`)
+    map.value?.closePopup()
+    await loadFindings()
+  } catch (e) {
+    error.value = `Mapa: ${(e as Error).message}`
+  }
+}
+
+/** Link z forum/profilu: ?finding=<id> centruje mapę na znalezisku i otwiera popup. */
+async function focusFinding(id: string) {
+  try {
+    const f = await api<Finding>(`/map/findings/${id}`)
+    days.value = 365
+    map.value!.setView([f.latitude, f.longitude], 12)
+    L.popup().setLatLng([f.latitude, f.longitude]).setContent(popupFor(f)).openOn(map.value!)
+  } catch {
+    error.value = 'To znalezisko zostało usunięte z mapy.'
   }
 }
 
@@ -74,7 +127,7 @@ async function loadHeatmap() {
   if (!showHeat.value) return
   try {
     const heat = await api<Heatmap>(`/prediction/heatmap?${query({ ...bbox(), size: 18 })}`)
-    heatSource.value = heat.weather.source
+    heatSource.value = heat.weather.source + (heat.history_available ? ' + historia znalezisk' : '')
     for (const c of heat.cells) {
       L.rectangle(
         [
@@ -129,12 +182,15 @@ onMounted(async () => {
   } catch (e) {
     error.value = `Mapa: ${(e as Error).message}`
   }
+  if (typeof route.query.finding === 'string') {
+    await focusFinding(route.query.finding)
+  }
   refresh()
 })
 
 onBeforeUnmount(() => map.value?.remove())
 
-watch([speciesFilter, days], loadFindings)
+watch([speciesFilter, days, mineOnly], loadFindings)
 watch(showHeat, loadHeatmap)
 
 function onSaved() {
@@ -162,6 +218,7 @@ function onSaved() {
         </select>
       </label>
       <label class="check"><input v-model="showHeat" type="checkbox" /> Warstwa predykcji</label>
+      <label v-if="auth.isLoggedIn" class="check"><input v-model="mineOnly" type="checkbox" /> Tylko moje znaleziska</label>
       <p class="muted small-text">
         {{ findingsCount }} znalezisk w widoku<span v-if="showHeat && heatSource"> · pogoda: {{ heatSource }}</span>
       </p>

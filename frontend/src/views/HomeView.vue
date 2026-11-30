@@ -32,7 +32,7 @@ const stack = [
 <template>
   <section class="hero">
     <div>
-      <span class="badge">Demo technologiczne · etap 1</span>
+      <span class="badge">Etap 2 · aplikacja dla grzybiarzy</span>
       <h1>Atlas grzybów</h1>
       <p>
         Mapa znalezisk, przewidywanie gdzie i jakich grzybów można się spodziewać
@@ -55,9 +55,13 @@ const stack = [
       <h3>🗺️ Mapa grzybów</h3>
       <p class="muted">Znaleziska społeczności na mapie Polski, filtrowane po gatunku i czasie.</p>
     </RouterLink>
+    <RouterLink to="/atlas" class="card feature">
+      <h3>📖 Atlas gatunków</h3>
+      <p class="muted">Opisy, sezon i jadalność gatunków, z aktywnością znalezisk w ostatnich dniach.</p>
+    </RouterLink>
     <RouterLink to="/mapa" class="card feature">
       <h3>🌦️ Predykcja</h3>
-      <p class="muted">Warstwa szans na grzyby liczona z pogody (Open-Meteo) i sezonu każdego gatunku.</p>
+      <p class="muted">Szanse na grzyby z pogody (Open-Meteo), sezonu gatunku i historii znalezisk, z prognozą na 7 dni.</p>
     </RouterLink>
     <RouterLink to="/forum" class="card feature">
       <h3>💬 Forum</h3>

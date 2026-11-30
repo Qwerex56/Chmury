@@ -22,6 +22,15 @@ export const auth = reactive({
     return this.token !== null
   },
 
+  get isModerator() {
+    return this.user?.role === 'Moderator'
+  },
+
+  /** Autor albo moderator może edytować i usuwać wpis. */
+  canManage(authorId: string) {
+    return this.user !== null && (this.user.id === authorId || this.isModerator)
+  },
+
   signIn(token: AuthToken) {
     this.token = token.accessToken
     this.user = token.user

@@ -18,12 +18,13 @@ function logout() {
     </RouterLink>
     <nav>
       <RouterLink to="/mapa">Mapa</RouterLink>
+      <RouterLink to="/atlas">Atlas</RouterLink>
       <RouterLink to="/forum">Forum</RouterLink>
       <RouterLink to="/status">Stan systemu</RouterLink>
     </nav>
     <div class="account">
       <template v-if="auth.isLoggedIn">
-        <span class="muted">{{ auth.user?.userName }}</span>
+        <RouterLink to="/profil" class="muted">{{ auth.user?.userName }}</RouterLink>
         <button class="link" @click="logout">Wyloguj</button>
       </template>
       <RouterLink v-else to="/logowanie" class="button small">Zaloguj</RouterLink>

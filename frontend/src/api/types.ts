@@ -20,6 +20,10 @@ export interface Species {
   seasonFrom: number
   seasonTo: number
   color: string
+  description: string
+  findingCount: number
+  recentFindingCount: number
+  lastFoundAt: string | null
 }
 
 export interface Finding {
@@ -32,6 +36,7 @@ export interface Finding {
   longitude: number
   foundAt: string
   note: string | null
+  authorId: string
   authorName: string
 }
 
@@ -46,7 +51,16 @@ export interface Forecast {
   longitude: number
   score: number
   weather: Weather
-  species: { species_id: string; name: string; probability: number }[]
+  history: { available: boolean; nearby_findings: number; radius_km: number }
+  species: { species_id: string; name: string; probability: number; nearby_findings: number }[]
+  outlook: OutlookDay[]
+}
+
+export interface OutlookDay {
+  day: string
+  score: number
+  mean_temp_7d: number
+  rain_sum_14d: number
 }
 
 export interface HeatCell {
@@ -59,6 +73,7 @@ export interface HeatCell {
 
 export interface Heatmap {
   weather: Weather
+  history_available: boolean
   cells: HeatCell[]
 }
 
@@ -77,14 +92,17 @@ export interface ThreadSummary {
 export interface Post {
   id: string
   content: string
+  authorId: string
   authorName: string
   createdAt: string
+  editedAt: string | null
 }
 
 export interface Thread {
   id: string
   title: string
   category: ForumCategory
+  authorId: string
   authorName: string
   findingId: string | null
   createdAt: string

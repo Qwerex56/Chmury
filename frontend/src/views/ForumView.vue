@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, post } from '../api/client'
+import { api, post, query } from '../api/client'
 import type { ForumCategory, ThreadSummary } from '../api/types'
 import { auth } from '../stores/auth'
 
@@ -9,6 +9,9 @@ const categories: ForumCategory[] = ['Dyskusje', 'Znaleziska', 'Pytania', 'Przep
 const router = useRouter()
 
 const category = ref<ForumCategory | ''>('')
+const search = ref('')
+const mine = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 const threads = ref<ThreadSummary[]>([])
 const loading = ref(true)
 const error = ref('')
@@ -21,7 +24,9 @@ const content = ref('')
 async function load() {
   loading.value = true
   try {
-    threads.value = await api<ThreadSummary[]>(`/forum/threads${category.value ? `?category=${category.value}` : ''}`)
+    threads.value = await api<ThreadSummary[]>(
+      `/forum/threads?${query({ category: category.value, q: search.value.trim(), mine: mine.value || undefined })}`,
+    )
     error.value = ''
   } catch (e) {
     error.value = (e as Error).message
@@ -46,7 +51,11 @@ async function create() {
 const date = (iso: string) => new Date(iso).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })
 
 onMounted(load)
-watch(category, load)
+watch([category, mine], load)
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(load, 300)
+})
 </script>
 
 <template>
@@ -73,6 +82,11 @@ watch(category, load)
     <button v-for="c in categories" :key="c" :class="{ active: category === c }" @click="category = c">{{ c }}</button>
   </div>
 
+  <div class="filters">
+    <input v-model="search" type="search" placeholder="Szukaj w tytułach i postach…" />
+    <label v-if="auth.isLoggedIn" class="check"><input v-model="mine" type="checkbox" /> Tylko moje wątki</label>
+  </div>
+
   <p v-if="error" class="error">{{ error }}</p>
   <p v-if="loading" class="muted">Ładowanie…</p>
   <ul v-else class="threads">
@@ -83,7 +97,7 @@ watch(category, load)
         {{ t.authorName }} · {{ t.postCount }} {{ t.postCount === 1 ? 'post' : 'posty' }} · ostatnio {{ date(t.lastActivityAt) }}
       </div>
     </li>
-    <li v-if="!threads.length" class="muted">Brak wątków w tej kategorii.</li>
+    <li v-if="!threads.length" class="muted">Brak wątków spełniających kryteria.</li>
   </ul>
 </template>
 
@@ -93,6 +107,10 @@ watch(category, load)
 .tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .tabs button { background: #e9e3d6; color: var(--ink) !important; font-weight: 500; }
 .tabs button.active { background: var(--forest); color: #fff !important; }
+.filters { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+.filters input[type='search'] { flex: 1; min-width: 220px; margin: 0; }
+.check { display: flex; align-items: center; gap: 0.4rem; margin: 0; white-space: nowrap; }
+.check input { width: auto; margin: 0; }
 .threads { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
 .title { font-weight: 600; font-size: 1.05rem; text-decoration: none; }
 .meta { margin-top: 0.35rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
