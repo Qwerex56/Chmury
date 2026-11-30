@@ -27,6 +27,7 @@ const heatSource = ref('')
 const selected = ref<{ lat: number; lng: number } | null>(null)
 const forecast = ref<Forecast | null>(null)
 const error = ref('')
+const notice = ref('')
 
 function bbox() {
   const b = map.value!.getBounds()
@@ -67,16 +68,19 @@ function popupFor(f: Finding) {
     (f.note ? `<br><em>${escapeHtml(f.note)}</em>` : '')
 
   const actions = document.createElement('div')
-  const discuss = document.createElement('button')
-  discuss.textContent = 'Dyskusja na forum'
-  discuss.onclick = () => openThread(f.id)
-  actions.append(discuss)
+  // Znaleziska przykładowe (seed) nie mają wątków na forum.
+  if (f.authorId !== '00000000-0000-0000-0000-000000000000') {
+    const discuss = document.createElement('button')
+    discuss.textContent = 'Dyskusja na forum'
+    discuss.onclick = () => openThread(f.id)
+    actions.append(discuss)
+  }
 
   if (auth.canManage(f.authorId)) {
     const remove = document.createElement('button')
     remove.textContent = 'Usuń'
     remove.className = 'danger'
-    remove.style.marginLeft = '0.4rem'
+    if (actions.childElementCount) remove.style.marginLeft = '0.4rem'
     remove.onclick = () => removeFinding(f)
     actions.append(remove)
   }
@@ -89,7 +93,7 @@ async function openThread(findingId: string) {
     const { id } = await api<{ id: string }>(`/forum/threads/by-finding/${findingId}`)
     router.push(`/forum/${id}`)
   } catch {
-    error.value = 'Wątek dla tego znaleziska jeszcze nie powstał (forum przetwarza zdarzenie) albo został usunięty.'
+    notice.value = 'Wątek dla tego znaleziska jeszcze nie powstał (forum przetwarza zdarzenie) albo został usunięty.'
   }
 }
 
@@ -112,7 +116,7 @@ async function focusFinding(id: string) {
     map.value!.setView([f.latitude, f.longitude], 12)
     L.popup().setLatLng([f.latitude, f.longitude]).setContent(popupFor(f)).openOn(map.value!)
   } catch {
-    error.value = 'To znalezisko zostało usunięte z mapy.'
+    notice.value = 'To znalezisko zostało usunięte z mapy.'
   }
 }
 
@@ -223,6 +227,7 @@ function onSaved() {
         {{ findingsCount }} znalezisk w widoku<span v-if="showHeat && heatSource"> · pogoda: {{ heatSource }}</span>
       </p>
       <p v-if="error" class="error small-text">{{ error }}</p>
+      <p v-if="notice" class="notice small-text">{{ notice }}</p>
 
       <hr />
       <p v-if="!selected" class="muted">Kliknij w mapę, żeby zobaczyć prognozę dla miejsca.</p>
@@ -262,6 +267,7 @@ function onSaved() {
 .map { border-radius: var(--radius); border: 1px solid var(--line); min-height: 400px; }
 .check { display: flex; align-items: center; gap: 0.5rem; }
 .check input { width: auto; margin: 0; }
+.notice { background: #fff4e0; color: #8a5a00; padding: 0.5rem 0.6rem; border-radius: 6px; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 .legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; font-size: 0.85rem; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.4rem; }

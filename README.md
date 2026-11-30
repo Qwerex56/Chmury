@@ -4,8 +4,19 @@ Aplikacja dla grzybiarzy: mapa znalezisk, przewidywanie gdzie i jakich grzybów 
 oraz forum do dyskusji i dzielenia się znaleziskami.
 
 Projekt na przedmiot *Projektowanie usług dziedzinowych w Infrastrukturze Chmurowej*.
-**Etap 1: demo technologiczne**: wszystkie serwisy i building blocki działają end-to-end,
-logika biznesowa jest celowo prosta.
+**Etap 2: aplikacja prawie skończona.** Działają wszystkie główne funkcje: konta i logowanie, mapa znalezisk,
+atlas gatunków, predykcja z historią znalezisk i prognozą na 7 dni, forum z moderacją.
+
+## Funkcje
+
+- **Konta:** rejestracja, logowanie (JWT), profil z moimi znaleziskami i wątkami, zmiana hasła, rola moderatora.
+- **Mapa:** znaleziska na mapie (filtr gatunku, okresu, „tylko moje”), dodawanie kliknięciem, usuwanie
+  (autor lub moderator), link ze znaleziska do dyskusji na forum i z forum do punktu na mapie.
+- **Atlas gatunków:** opis, jadalność, kalendarz sezonu i aktywność znalezisk dla każdego gatunku.
+- **Predykcja:** szansa na grzyby w punkcie i warstwa na mapie z pogody (Open-Meteo), sezonu gatunku
+  i historii znalezisk z okolicy (2 lata, serwis Mapa); prognoza na dziś + 6 dni z najlepszym dniem.
+- **Forum:** kategorie, wyszukiwarka, „moje wątki”, edycja i usuwanie postów oraz wątków (autor lub moderator),
+  automatyczne wątki z nowych znalezisk.
 
 ## Architektura
 
@@ -29,17 +40,25 @@ logika biznesowa jest celowo prosta.
 
 | Serwis | Technologia | Odpowiada za | Endpointy (przez bramkę) |
 |---|---|---|---|
-| Użytkownicy | .NET 10, EF Core, JWT | rejestracja, logowanie, wydawanie tokenów | `POST /api/users/auth/register`, `POST /api/users/auth/login`, `GET /api/users/me` |
-| Forum | .NET 10, EF Core, MassTransit | wątki, posty, wątki z nowych znalezisk | `GET/POST /api/forum/threads`, `GET /api/forum/threads/{id}`, `POST /api/forum/threads/{id}/posts` |
-| Mapa | .NET 10, EF Core + NetTopologySuite, PostGIS | znaleziska, słownik gatunków | `GET/POST /api/map/findings`, `GET /api/map/species` |
-| Predykcja | Python 3.13, FastAPI | prognoza dla punktu, warstwa szans na mapie | `GET /api/prediction/forecast?lat&lon`, `GET /api/prediction/heatmap?south&west&north&east` |
+| Użytkownicy | .NET 10, EF Core, JWT | rejestracja, logowanie, wydawanie tokenów, hasło | `POST /api/users/auth/register`, `POST /api/users/auth/login`, `GET /api/users/me`, `PUT /api/users/me/password` |
+| Forum | .NET 10, EF Core, MassTransit | wątki, posty, moderacja, wątki z nowych znalezisk | `GET /api/forum/threads?category&q&mine`, `POST /api/forum/threads`, `GET/DELETE /api/forum/threads/{id}`, `GET /api/forum/threads/by-finding/{findingId}`, `POST /api/forum/threads/{id}/posts`, `PUT/DELETE /api/forum/threads/{id}/posts/{postId}` |
+| Mapa | .NET 10, EF Core + NetTopologySuite, PostGIS | znaleziska, atlas gatunków | `GET /api/map/findings?south&west&north&east&species&days&mine&limit`, `POST /api/map/findings`, `GET/DELETE /api/map/findings/{id}`, `GET /api/map/species` |
+| Predykcja | Python 3.13, FastAPI | prognoza dla punktu (z outlookiem 7 dni), warstwa szans na mapie | `GET /api/prediction/forecast?lat&lon`, `GET /api/prediction/heatmap?south&west&north&east&size` |
 | Bramka | YARP | routing `/api/*` i frontendu | `GET /health` |
 
 Każdy serwis ma `GET /health`. Tokeny JWT wydaje serwis Użytkownicy, a każdy serwis .NET weryfikuje je sam
 (wspólny klucz `Jwt:SigningKey`).
 
-**Przepływ zdarzeń (demo RabbitMQ):** dodanie znaleziska na mapie → Mapa publikuje `FindingReported`
-→ Forum konsumuje i zakłada wątek w kategorii *Znaleziska*.
+**Przepływ zdarzeń (RabbitMQ):**
+
+- dodanie znaleziska → Mapa publikuje `FindingReported` → Forum zakłada wątek w kategorii *Znaleziska*,
+- usunięcie znaleziska → Mapa publikuje `FindingRemoved` → Forum odłącza wątek od mapy i dopisuje adnotację.
+
+Predykcja odpytuje Mapę bezpośrednio (`MAP_API_URL`, w Dockerze `http://map-api:8080`) o znaleziska z ostatnich 2 lat.
+Gdy Mapa albo Open-Meteo są niedostępne, liczy prognozę bez historii albo z klimatologii.
+
+**Uprawnienia:** autor może edytować i usuwać swoje posty, wątki i znaleziska; moderator (rola w tokenie) wszystkie.
+Konto demo jest moderatorem.
 
 ## Struktura repozytorium
 
@@ -75,7 +94,8 @@ docker compose up -d --build
 - PostgreSQL: localhost:5432 (atlas / atlas)
 
 Konto demo: **demo@atlas.pl / Grzybek123!** Bazy wypełniają się przykładowymi danymi przy pierwszym starcie
-(11 gatunków, ~60 znalezisk w polskich lasach, kilka wątków na forum).
+(11 gatunków z opisami, ~60 świeżych znalezisk i ~300 historycznych z dwóch poprzednich sezonów w polskich lasach,
+kilka wątków na forum). Poza sezonem (zima) prognoza i warstwa predykcji pokazują szanse bliskie zeru: to zamierzone.
 
 ## Praca lokalna (Rider / VS Code)
 
@@ -126,10 +146,10 @@ Każdy serwis jest niezależny (własna baza, własny Dockerfile, własne testy)
 swój serwis bez konfliktów: **Użytkownicy**, **Forum**, **Mapa**, **Predykcja**. Wspólne rzeczy
 (`BuildingBlocks`, `Contracts`, `docker-compose.yml`, frontend) zmieniamy przez PR z review.
 
-## Co dalej (kolejne etapy)
+## Co dalej
 
-- Predykcja: dane historyczne z GBIF, mapa lasów, prawdziwy model zamiast heurystyki.
-- Mapa: zdjęcia znalezisk, klastrowanie markerów, prywatne znaleziska.
-- Forum: edycja i moderacja, powiadomienia, powiązanie wątku z punktem na mapie.
-- Użytkownicy: refresh tokeny, profil, role moderatorów.
-- Observability: logi i metryki (OpenTelemetry), health checki baz w `/health/ready`.
+- Zdjęcia znalezisk i klastrowanie markerów przy dużej liczbie punktów.
+- Predykcja: dane GBIF i mapa lasów zamiast szumu terenu tam, gdzie brak historii znalezisk.
+- Użytkownicy: refresh tokeny, zmiana nazwy (propagacja zdarzeniem do Forum i Mapy), panel nadawania roli moderatora.
+- Forum: stronicowanie, powiadomienia o odpowiedziach.
+- Testy integracyjne API (WebApplicationFactory + Testcontainers), OpenTelemetry.

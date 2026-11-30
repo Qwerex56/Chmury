@@ -126,7 +126,7 @@ public sealed class ForumThread
         }
 
         FindingId = null;
-        _posts.Add(new Post(Id, "Znalezisko zostało usunięte z mapy przez autora.", Guid.Empty, "Atlas", now));
+        _posts.Add(new Post(Id, "Znalezisko zostało usunięte z mapy.", Guid.Empty, "Atlas", now));
         LastActivityAt = now;
     }
 }

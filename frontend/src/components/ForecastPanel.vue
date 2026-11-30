@@ -53,7 +53,10 @@ const best = computed(() =>
           <span class="small-text muted">{{ percent(d.score) }}</span>
         </div>
       </div>
-      <p v-if="best" class="small-text muted">
+      <p v-if="best && best.score < 0.05" class="small-text muted">
+        W najbliższych dniach szanse są bliskie zeru (poza sezonem albo za sucho / za zimno).
+      </p>
+      <p v-else-if="best" class="small-text muted">
         Najlepszy dzień na grzyby: <strong>{{ new Date(best.day).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' }) }}</strong>
       </p>
     </template>
