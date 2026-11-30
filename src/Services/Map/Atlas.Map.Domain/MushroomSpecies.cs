@@ -22,8 +22,18 @@ public sealed class MushroomSpecies
 
     public string Color { get; private set; } = "#8d6e63";
 
+    /// <summary>Krótki opis do atlasu: wygląd, siedlisko, uwagi o pomyłkach.</summary>
+    public string Description { get; private set; } = string.Empty;
+
     public static MushroomSpecies Create(
-        string id, string polishName, string latinName, Edibility edibility, int seasonFrom, int seasonTo, string color) =>
+        string id,
+        string polishName,
+        string latinName,
+        Edibility edibility,
+        int seasonFrom,
+        int seasonTo,
+        string color,
+        string description = "") =>
         new()
         {
             Id = id,
@@ -33,7 +43,11 @@ public sealed class MushroomSpecies
             SeasonFrom = seasonFrom,
             SeasonTo = seasonTo,
             Color = color,
+            Description = description,
         };
+
+    /// <summary>Uaktualnia opis ze słownika startowego (seeder przy starcie serwisu).</summary>
+    public void Describe(string description) => Description = description;
 
     public bool IsInSeason(int month) => month >= SeasonFrom && month <= SeasonTo;
 }

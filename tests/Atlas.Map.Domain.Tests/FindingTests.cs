@@ -45,4 +45,15 @@ public sealed class FindingTests
         Assert.True(species.IsInSeason(10));
         Assert.False(species.IsInSeason(11));
     }
+
+    [Fact]
+    public void Only_author_or_moderator_can_remove_finding()
+    {
+        var author = Guid.NewGuid();
+        var finding = Finding.Report("kania", 52, 20, Now, null, author, "Kania", Now).Value;
+
+        Assert.True(finding.CanBeRemovedBy(author, isModerator: false));
+        Assert.False(finding.CanBeRemovedBy(Guid.NewGuid(), isModerator: false));
+        Assert.True(finding.CanBeRemovedBy(Guid.NewGuid(), isModerator: true));
+    }
 }

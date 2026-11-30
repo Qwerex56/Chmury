@@ -62,4 +62,7 @@ public sealed class Finding
             AuthorName = authorName,
         };
     }
+
+    /// <summary>Autor może usunąć swoje znalezisko, moderator każde.</summary>
+    public bool CanBeRemovedBy(Guid userId, bool isModerator) => isModerator || AuthorId == userId;
 }

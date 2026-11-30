@@ -19,6 +19,7 @@ internal sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
 
         builder.HasIndex(f => f.Location).HasMethod("gist");
         builder.HasIndex(f => f.FoundAt);
+        builder.HasIndex(f => f.AuthorId);
         builder.HasOne<MushroomSpecies>().WithMany().HasForeignKey(f => f.SpeciesId);
     }
 }

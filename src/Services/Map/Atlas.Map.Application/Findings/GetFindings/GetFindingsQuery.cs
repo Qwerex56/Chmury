@@ -4,5 +4,5 @@ using MediatR;
 
 namespace Atlas.Map.Application.Findings.GetFindings;
 
-/// <summary>Znaleziska w widocznym obszarze mapy (max 500, najnowsze najpierw).</summary>
+/// <summary>Znaleziska wg filtra (obszar, gatunek, okres, autor), najnowsze najpierw, domyślnie max 500.</summary>
 public sealed record GetFindingsQuery(FindingFilter Filter) : IRequest<IReadOnlyList<FindingView>>;

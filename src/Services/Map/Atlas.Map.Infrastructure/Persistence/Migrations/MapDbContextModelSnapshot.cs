@@ -57,6 +57,8 @@ namespace Atlas.Map.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AuthorId");
+
                     b.HasIndex("FoundAt");
 
                     b.HasIndex("Location");
@@ -78,6 +80,11 @@ namespace Atlas.Map.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(9)
                         .HasColumnType("character varying(9)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<string>("Edibility")
                         .IsRequired()

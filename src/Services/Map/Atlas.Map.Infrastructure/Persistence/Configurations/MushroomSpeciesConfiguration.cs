@@ -15,5 +15,6 @@ internal sealed class MushroomSpeciesConfiguration : IEntityTypeConfiguration<Mu
         builder.Property(s => s.LatinName).HasMaxLength(80).IsRequired();
         builder.Property(s => s.Edibility).HasConversion<string>().HasMaxLength(20);
         builder.Property(s => s.Color).HasMaxLength(9);
+        builder.Property(s => s.Description).HasMaxLength(2000);
     }
 }

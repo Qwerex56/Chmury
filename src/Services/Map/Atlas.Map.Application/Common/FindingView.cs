@@ -10,4 +10,5 @@ public sealed record FindingView(
     double Longitude,
     DateTimeOffset FoundAt,
     string? Note,
+    Guid AuthorId,
     string AuthorName);
