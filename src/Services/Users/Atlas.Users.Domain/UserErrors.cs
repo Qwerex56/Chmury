@@ -11,4 +11,6 @@ public static class UserErrors
     public static readonly AppError InvalidCredentials = AppError.Unauthorized("users.invalid_credentials", "Nieprawidłowy e-mail lub hasło.");
 
     public static readonly AppError NotFound = AppError.NotFound("users.not_found", "Nie znaleziono użytkownika.");
+
+    public static readonly AppError WrongPassword = AppError.Validation("users.wrong_password", "Obecne hasło jest nieprawidłowe.");
 }

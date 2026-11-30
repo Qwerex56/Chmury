@@ -13,4 +13,14 @@ public sealed class UserTests
         Assert.Equal("Borowik", user.UserName);
         Assert.Equal(UserRole.Member, user.Role);
     }
+
+    [Fact]
+    public void ChangePassword_replaces_hash()
+    {
+        var user = User.Register("a@b.pl", "Borowik", "old", DateTimeOffset.UnixEpoch);
+
+        user.ChangePassword("new");
+
+        Assert.Equal("new", user.PasswordHash);
+    }
 }

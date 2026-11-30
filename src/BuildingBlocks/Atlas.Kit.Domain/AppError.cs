@@ -23,4 +23,6 @@ public sealed class AppError : Error
     public static AppError Conflict(string code, string message) => new(code, message, ErrorKind.Conflict);
 
     public static AppError Unauthorized(string code, string message) => new(code, message, ErrorKind.Unauthorized);
+
+    public static AppError Forbidden(string code, string message) => new(code, message, ErrorKind.Forbidden);
 }

@@ -29,4 +29,7 @@ public sealed class User
             Role = role,
             CreatedAt = now,
         };
+
+    /// <summary>Ustawia nowe hasło (hash liczy warstwa aplikacji).</summary>
+    public void ChangePassword(string newPasswordHash) => PasswordHash = newPasswordHash;
 }

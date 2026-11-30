@@ -3,7 +3,10 @@ using FluentResults;
 
 namespace Atlas.Forum.Domain;
 
-/// <summary>Wątek forum. Pierwszy post to treść wątku; kolejne dodaje <see cref="AddPost"/>.</summary>
+/// <summary>
+/// Wątek forum. Pierwszy post to treść wątku; kolejne dodaje <see cref="AddPost"/>.
+/// Autor może edytować i usuwać swoje wpisy, moderator każde.
+/// </summary>
 public sealed class ForumThread
 {
     private readonly List<Post> _posts = [];
@@ -55,6 +58,8 @@ public sealed class ForumThread
         return thread;
     }
 
+    public bool CanBeManagedBy(Guid userId, bool isModerator) => isModerator || AuthorId == userId;
+
     public Result<Post> AddPost(string content, Guid authorId, string authorName, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(content))
@@ -66,5 +71,62 @@ public sealed class ForumThread
         _posts.Add(post);
         LastActivityAt = now;
         return post;
+    }
+
+    public Result EditPost(Guid postId, string content, Guid userId, bool isModerator, DateTimeOffset now)
+    {
+        var post = _posts.FirstOrDefault(p => p.Id == postId);
+        if (post is null)
+        {
+            return ForumErrors.PostNotFound;
+        }
+
+        if (!isModerator && post.AuthorId != userId)
+        {
+            return ForumErrors.NotAuthor;
+        }
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return ForumErrors.EmptyPost;
+        }
+
+        post.Edit(content.Trim(), now);
+        return Result.Ok();
+    }
+
+    public Result RemovePost(Guid postId, Guid userId, bool isModerator)
+    {
+        var post = _posts.FirstOrDefault(p => p.Id == postId);
+        if (post is null)
+        {
+            return ForumErrors.PostNotFound;
+        }
+
+        if (!isModerator && post.AuthorId != userId)
+        {
+            return ForumErrors.NotAuthor;
+        }
+
+        if (_posts.MinBy(p => p.CreatedAt) == post)
+        {
+            return ForumErrors.CannotRemoveOpeningPost;
+        }
+
+        _posts.Remove(post);
+        return Result.Ok();
+    }
+
+    /// <summary>Znalezisko zniknęło z mapy: wątek zostaje, ale traci powiązanie i dostaje adnotację.</summary>
+    public void DetachFinding(DateTimeOffset now)
+    {
+        if (FindingId is null)
+        {
+            return;
+        }
+
+        FindingId = null;
+        _posts.Add(new Post(Id, "Znalezisko zostało usunięte z mapy przez autora.", Guid.Empty, "Atlas", now));
+        LastActivityAt = now;
     }
 }

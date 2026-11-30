@@ -14,6 +14,7 @@ internal sealed class ForumThreadConfiguration : IEntityTypeConfiguration<ForumT
         builder.Property(t => t.Category).HasConversion<string>().HasMaxLength(20);
         builder.Property(t => t.AuthorName).HasMaxLength(40);
         builder.HasIndex(t => t.LastActivityAt);
+        builder.HasIndex(t => t.AuthorId);
         builder.HasIndex(t => t.FindingId).IsUnique();
 
         builder.HasMany(t => t.Posts)

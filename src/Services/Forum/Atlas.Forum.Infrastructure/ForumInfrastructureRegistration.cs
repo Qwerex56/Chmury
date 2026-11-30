@@ -24,7 +24,11 @@ public static class ForumInfrastructureRegistration
         services.AddScoped<IDataSeeder, DemoForumSeeder>();
         services.AddSingleton(TimeProvider.System);
 
-        services.AddKitMessaging(configuration, "forum", bus => bus.AddConsumer<FindingReportedConsumer>());
+        services.AddKitMessaging(configuration, "forum", bus =>
+        {
+            bus.AddConsumer<FindingReportedConsumer>();
+            bus.AddConsumer<FindingRemovedConsumer>();
+        });
         return services;
     }
 }

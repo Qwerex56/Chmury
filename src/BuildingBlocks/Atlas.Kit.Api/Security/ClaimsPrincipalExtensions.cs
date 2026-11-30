@@ -10,4 +10,7 @@ public static class ClaimsPrincipalExtensions
 
     public static string GetUserName(this ClaimsPrincipal user) =>
         user.FindFirstValue(ClaimTypes.Name) ?? "nieznany";
+
+    /// <summary>Moderator może usuwać cudze posty, wątki i znaleziska.</summary>
+    public static bool IsModerator(this ClaimsPrincipal user) => user.IsInRole("Moderator");
 }

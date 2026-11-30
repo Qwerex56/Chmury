@@ -13,5 +13,6 @@ internal sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         builder.Property(p => p.Id).ValueGeneratedNever();
         builder.Property(p => p.Content).HasMaxLength(5000).IsRequired();
         builder.Property(p => p.AuthorName).HasMaxLength(40);
+        builder.HasIndex(p => p.AuthorId);
     }
 }

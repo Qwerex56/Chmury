@@ -38,4 +38,53 @@ public sealed class ForumThreadTests
         Assert.True(result.IsFailed);
         Assert.Single(thread.Posts);
     }
+
+    [Fact]
+    public void EditPost_by_author_changes_content_and_marks_edit()
+    {
+        var author = Guid.NewGuid();
+        var thread = ForumThread.Start("Kurki", ForumCategory.Dyskusje, "Są już kurki?", author, "Kurka", Start);
+        var post = thread.Posts[0];
+
+        var result = thread.EditPost(post.Id, "Są już kurki w Kampinosie?", author, isModerator: false, Start.AddHours(1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Są już kurki w Kampinosie?", post.Content);
+        Assert.Equal(Start.AddHours(1), post.EditedAt);
+    }
+
+    [Fact]
+    public void EditPost_by_stranger_is_forbidden_but_moderator_may()
+    {
+        var thread = ForumThread.Start("Kurki", ForumCategory.Dyskusje, "Są już kurki?", Guid.NewGuid(), "Kurka", Start);
+        var post = thread.Posts[0];
+
+        Assert.Equal(ForumErrors.NotAuthor, thread.EditPost(post.Id, "x", Guid.NewGuid(), isModerator: false, Start).Errors[0]);
+        Assert.True(thread.EditPost(post.Id, "Moderacja", Guid.NewGuid(), isModerator: true, Start).IsSuccess);
+    }
+
+    [Fact]
+    public void RemovePost_removes_reply_but_not_opening_post()
+    {
+        var author = Guid.NewGuid();
+        var thread = ForumThread.Start("Kurki", ForumCategory.Dyskusje, "Są już kurki?", author, "Kurka", Start);
+        var reply = thread.AddPost("Tak!", author, "Kurka", Start.AddHours(1)).Value;
+
+        Assert.True(thread.CanBeManagedBy(author, isModerator: false));
+        Assert.True(thread.RemovePost(reply.Id, author, isModerator: false).IsSuccess);
+        Assert.Equal(ForumErrors.CannotRemoveOpeningPost, thread.RemovePost(thread.Posts[0].Id, author, isModerator: false).Errors[0]);
+        Assert.Single(thread.Posts);
+    }
+
+    [Fact]
+    public void DetachFinding_clears_link_and_adds_note_once()
+    {
+        var thread = ForumThread.Start("Znalezisko", ForumCategory.Znaleziska, "Borowik", Guid.NewGuid(), "Kurka", Start, Guid.NewGuid());
+
+        thread.DetachFinding(Start.AddDays(1));
+        thread.DetachFinding(Start.AddDays(2));
+
+        Assert.Null(thread.FindingId);
+        Assert.Equal(2, thread.Posts.Count);
+    }
 }

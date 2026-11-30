@@ -7,5 +7,5 @@ namespace Atlas.Forum.Application.Threads.GetThreads;
 internal sealed class GetThreadsHandler(IForumReader reader) : IRequestHandler<GetThreadsQuery, IReadOnlyList<ThreadSummaryView>>
 {
     public Task<IReadOnlyList<ThreadSummaryView>> Handle(GetThreadsQuery query, CancellationToken cancellationToken) =>
-        reader.GetThreadsAsync(query.Category, cancellationToken);
+        reader.GetThreadsAsync(query.Filter, cancellationToken);
 }

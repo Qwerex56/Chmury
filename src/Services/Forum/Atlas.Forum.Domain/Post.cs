@@ -1,6 +1,6 @@
 namespace Atlas.Forum.Domain;
 
-/// <summary>Odpowiedź w wątku. Tworzona tylko przez <see cref="ForumThread.AddPost"/>.</summary>
+/// <summary>Odpowiedź w wątku. Tworzona i zmieniana tylko przez <see cref="ForumThread"/>.</summary>
 public sealed class Post
 {
     private Post()
@@ -28,4 +28,13 @@ public sealed class Post
     public string AuthorName { get; private set; } = string.Empty;
 
     public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>Kiedy treść była ostatnio edytowana; <c>null</c> gdy nigdy.</summary>
+    public DateTimeOffset? EditedAt { get; private set; }
+
+    internal void Edit(string content, DateTimeOffset now)
+    {
+        Content = content;
+        EditedAt = now;
+    }
 }
