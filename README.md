@@ -75,7 +75,7 @@ src/
     Prediction/           FastAPI (app/), testy (tests/), Dockerfile
   Gateway/Atlas.Gateway   YARP
 frontend/                 Vue 3 + Vite + TypeScript + Leaflet
-tests/                    testy domeny serwisów .NET
+tests/                    testy domeny i integracyjne API serwisów .NET, Atlas.Kit.Testing
 docker/postgres/init.sql  tworzy bazy atlas_users, atlas_forum, atlas_map
 ```
 
@@ -95,7 +95,8 @@ docker compose up -d --build
 
 Konto demo: **demo@atlas.pl / Grzybek123!** Bazy wypełniają się przykładowymi danymi przy pierwszym starcie
 (11 gatunków z opisami, ~60 świeżych znalezisk i ~300 historycznych z dwóch poprzednich sezonów w polskich lasach,
-kilka wątków na forum). Poza sezonem (zima) prognoza i warstwa predykcji pokazują szanse bliskie zeru: to zamierzone.
+kilka wątków na forum, część od konta demo). Konto demo ma stałe Id (`Atlas.Contracts.Users.DemoAccount`),
+więc wpisy z seederów Forum i Mapy należą do niego. Bazę od zera odtworzysz przez `docker compose down -v`. Poza sezonem (zima) prognoza i warstwa predykcji pokazują szanse bliskie zeru: to zamierzone.
 
 ## Praca lokalna (Rider / VS Code)
 
@@ -119,7 +120,14 @@ kilka wątków na forum). Poza sezonem (zima) prognoza i warstwa predykcji pokaz
    ```
 4. Frontend: `cd frontend && npm install && npm run dev` → http://localhost:5173 (proxy `/api` → bramka :8080)
 
-Testy: `dotnet test AtlasGrzybow.slnx`, `python -m pytest` w `src/Services/Prediction`, `npm run build` we `frontend`.
+### Testy
+
+- `dotnet test AtlasGrzybow.slnx`: testy domeny oraz testy integracyjne API (`tests/Atlas.*.Api.Tests`).
+  Integracyjne uruchamiają serwis przez `WebApplicationFactory` na prawdziwej bazie PostGIS z Testcontainers
+  (wymagają działającego Dockera), a RabbitMQ zastępuje MassTransit test harness w pamięci.
+  Wspólne klocki (kontener, fabryka, tokeny JWT) są w `tests/Atlas.Kit.Testing`.
+- `python -m pytest` w `src/Services/Prediction`: model oraz endpointy (pogoda i historia podmienione, bez sieci).
+- `npm run build` we `frontend`: kontrola typów (vue-tsc) i build.
 
 ### Migracje EF Core
 
@@ -152,4 +160,4 @@ swój serwis bez konfliktów: **Użytkownicy**, **Forum**, **Mapa**, **Predykcja
 - Predykcja: dane GBIF i mapa lasów zamiast szumu terenu tam, gdzie brak historii znalezisk.
 - Użytkownicy: refresh tokeny, zmiana nazwy (propagacja zdarzeniem do Forum i Mapy), panel nadawania roli moderatora.
 - Forum: stronicowanie, powiadomienia o odpowiedziach.
-- Testy integracyjne API (WebApplicationFactory + Testcontainers), OpenTelemetry.
+- OpenTelemetry i health checki baz w `/health/ready`.

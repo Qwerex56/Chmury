@@ -19,10 +19,16 @@ public sealed class User
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static User Register(string email, string userName, string passwordHash, DateTimeOffset now, UserRole role = UserRole.Member) =>
+    public static User Register(
+        string email,
+        string userName,
+        string passwordHash,
+        DateTimeOffset now,
+        UserRole role = UserRole.Member,
+        Guid? id = null) =>
         new()
         {
-            Id = Guid.CreateVersion7(),
+            Id = id ?? Guid.CreateVersion7(),
             Email = email.Trim().ToLowerInvariant(),
             UserName = userName.Trim(),
             PasswordHash = passwordHash,

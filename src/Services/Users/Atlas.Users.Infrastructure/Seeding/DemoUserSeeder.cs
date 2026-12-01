@@ -1,3 +1,4 @@
+using Atlas.Contracts.Users;
 using Atlas.Kit.Infrastructure.Persistence;
 using Atlas.Users.Application.Abstractions;
 using Atlas.Users.Domain;
@@ -6,20 +7,23 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Atlas.Users.Infrastructure.Seeding;
 
-/// <summary>Konto demo do prezentacji: demo@atlas.pl / Grzybek123!</summary>
+/// <summary>Konto demo (moderator) do prezentacji: demo@atlas.pl / Grzybek123!, ze stałym Id z <see cref="DemoAccount"/>.</summary>
 internal sealed class DemoUserSeeder(UsersDbContext db, IPasswordHasher hasher, TimeProvider clock) : IDataSeeder
 {
-    public const string DemoEmail = "demo@atlas.pl";
-    public const string DemoPassword = "Grzybek123!";
-
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
-        if (await db.Users.AnyAsync(cancellationToken))
+        if (await db.Users.AnyAsync(u => u.Email == DemoAccount.Email, cancellationToken))
         {
             return;
         }
 
-        db.Users.Add(User.Register(DemoEmail, "Borowik", hasher.Hash(DemoPassword), clock.GetUtcNow(), UserRole.Moderator));
+        db.Users.Add(User.Register(
+            DemoAccount.Email,
+            DemoAccount.UserName,
+            hasher.Hash(DemoAccount.Password),
+            clock.GetUtcNow(),
+            UserRole.Moderator,
+            DemoAccount.Id));
         await db.SaveChangesAsync(cancellationToken);
     }
 }

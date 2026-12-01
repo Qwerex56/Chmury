@@ -33,5 +33,9 @@
     <Project Path="tests/Atlas.Forum.Domain.Tests/Atlas.Forum.Domain.Tests.csproj" />
     <Project Path="tests/Atlas.Map.Domain.Tests/Atlas.Map.Domain.Tests.csproj" />
     <Project Path="tests/Atlas.Users.Domain.Tests/Atlas.Users.Domain.Tests.csproj" />
+    <Project Path="tests/Atlas.Kit.Testing/Atlas.Kit.Testing.csproj" />
+    <Project Path="tests/Atlas.Users.Api.Tests/Atlas.Users.Api.Tests.csproj" />
+    <Project Path="tests/Atlas.Forum.Api.Tests/Atlas.Forum.Api.Tests.csproj" />
+    <Project Path="tests/Atlas.Map.Api.Tests/Atlas.Map.Api.Tests.csproj" />
   </Folder>
 </Solution>

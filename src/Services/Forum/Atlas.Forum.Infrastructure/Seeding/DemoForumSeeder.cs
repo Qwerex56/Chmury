@@ -1,3 +1,4 @@
+using Atlas.Contracts.Users;
 using Atlas.Forum.Domain;
 using Atlas.Forum.Infrastructure.Persistence;
 using Atlas.Kit.Infrastructure.Persistence;
@@ -5,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Atlas.Forum.Infrastructure.Seeding;
 
-/// <summary>Kilka wątków, żeby forum nie było puste na prezentacji.</summary>
+/// <summary>Kilka wątków, żeby forum nie było puste na prezentacji. Część wpisów należy do konta demo.</summary>
 internal sealed class DemoForumSeeder(ForumDbContext db, TimeProvider clock) : IDataSeeder
 {
     private static readonly Guid SystemAuthor = Guid.Empty;
@@ -37,16 +38,16 @@ internal sealed class DemoForumSeeder(ForumDbContext db, TimeProvider clock) : I
             now.AddDays(-3));
         question.AddPost(
             "Kania ma ruchomy pierścień i wężykowaty wzór na trzonie, a sromotnik pochwę u nasady trzonu. W razie wątpliwości: nie zbieraj!",
-            SystemAuthor,
-            "Borowik",
+            DemoAccount.Id,
+            DemoAccount.UserName,
             now.AddDays(-2));
 
         var recipe = ForumThread.Start(
             "Sos kurkowy, sprawdzony przepis",
             ForumCategory.Przepisy,
             "Kurki, masło, cebula, śmietana 30%, natka. Kurki krótko na mocnym ogniu, potem reszta.",
-            SystemAuthor,
-            "Kurka",
+            DemoAccount.Id,
+            DemoAccount.UserName,
             now.AddDays(-1));
 
         db.Threads.AddRange(welcome, question, recipe);
