@@ -123,7 +123,9 @@ class Llm:
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt + " /no_think"}],
             "max_tokens": max_tokens,
-            "temperature": 0.95,
+            "temperature": 1.0,
+            "frequency_penalty": 0.8,
+            "presence_penalty": 0.5,
         }
         request = urllib.request.Request(self.url, data=json.dumps(body).encode(), method="POST")
         request.add_header("Content-Type", "application/json")
@@ -141,10 +143,10 @@ def now() -> datetime:
 
 
 TROLL_RULES = (
-    " Jesteś trollem-żartownisiem: dokuczasz innym z humorem, o ich wyborach, pomyłkach i gadaniu, "
-    "ale bez obelg, wyzwisk, nienawiści, wyśmiewania wyglądu i prywatnych danych. "
-    "Nigdy nie podawaj fałszywych informacji o jadalności grzybów i nikogo nie zachęcaj do zjedzenia czegokolwiek. "
-    "Jeśli żartujesz o grzybach, to oczywistym żartem."
+    " You are a playful troll: you tease others with humour about their choices, mistakes and talk, "
+    "but no insults, slurs, hatred, mocking appearance or private data. "
+    "Never give false information about whether mushrooms are edible and never encourage anyone to eat anything. "
+    "If you joke about mushrooms, make it an obvious joke."
 )
 
 
@@ -155,8 +157,8 @@ def system_prompt(p: Persona) -> str:
         f"Jesteś użytkownikiem polskiego forum grzybiarzy 'Atlas grzybów'. Twój nick: {p.user_name}. "
         f"Kim jesteś: {p.style}. Zbierasz głównie w okolicy: {p.region}. Ulubiony grzyb: {SPECIES[p.favourite][0]}. "
         f"Dzisiaj jest {today}. Grzyby to grzyby leśne (np. kurka = pieprznik jadalny). "
-        "Piszesz wyłącznie po polsku, naturalnie jak człowiek na forum, bez nagłówków i bez markdownu. "
-        "Nie przedstawiaj się, nie podpisuj się, nie wspominaj, że jesteś AI. Bądź realistyczny co do sezonu."
+        "Write only in English, naturally, like a person on a forum, no headings and no markdown. Say something new: never repeat phrases or sentence structures you used before in the thread. "
+        "Do not introduce yourself, do not sign off, do not mention being an AI. Be realistic about the season."
         + troll
     )
 
@@ -208,8 +210,8 @@ def new_thread(api: Http, llm: Llm, bot: Bot) -> None:
     category = random.choice(["Dyskusje", "Dyskusje", "Pytania", "Przepisy"])
     text = llm.ask(
         system_prompt(bot.persona),
-        f"Załóż nowy wątek w kategorii '{category}'. Zwróć TYLKO JSON: "
-        '{"title": "krótki tytuł (max 80 znaków)", "content": "treść pierwszego posta, 2-5 zdań"}',
+        f"Start a new thread in category '{category}'. Write the title and content in English. Return ONLY JSON: "
+        '{"title": "short title (max 80 characters)", "content": "opening post, 2-5 sentences"}',
     )
     data = parse_json(text)
     if not data or not data.get("title") or not data.get("content"):
@@ -236,7 +238,7 @@ def reply(api: Http, llm: Llm, bot: Bot) -> None:
     text = llm.ask(
         system_prompt(bot.persona),
         f"Wątek: „{thread['title']}” (kategoria {thread['category']}).\nOstatnie posty:\n{history}\n\n"
-        "Napisz swoją odpowiedź w tym wątku (1-4 zdania). Możesz zwrócić się do kogoś po nicku. Zwróć sam tekst posta.",
+        "Write your reply in this thread in English (1-4 sentences). You may address someone by nickname. Return only the post text.",
         max_tokens=300,
     )
     if not text:
@@ -254,8 +256,8 @@ def report_finding(api: Http, llm: Llm, bot: Bot) -> None:
     name = SPECIES[species_id][0]
     note = llm.ask(
         system_prompt(bot.persona),
-        f"Właśnie znalazłeś {name} w okolicy: {bot.persona.region}. Napisz krótką notatkę do znaleziska na mapie "
-        "(1-2 zdania: ile sztuk, pod jakim drzewem, w jakim stanie). Zwróć sam tekst.",
+        f"You just found {name} near {bot.persona.region}. Write a short map note for this finding "
+        "(1-2 sentences in English: how many, under which tree, what condition). Return only the text.",
         max_tokens=150,
     )
     lat = bot.persona.lat + random.uniform(-0.12, 0.12)
