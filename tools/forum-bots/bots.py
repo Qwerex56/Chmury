@@ -2,7 +2,7 @@
 Boty grzybiarzy dla Atlasu grzybów: konta, wątki, odpowiedzi i znaleziska generowane przez lokalny LLM
 (API zgodne z OpenAI, np. LM Studio). Tylko do testów na lokalnej instancji.
 
-    python3 tools/forum-bots/bots.py                       # 10 botów, bez limitu czasu
+    python3 tools/forum-bots/bots.py                       # 30 botów, bez limitu czasu
     python3 tools/forum-bots/bots.py --bots 5 --minutes 30 --min-pause 10 --max-pause 40
 
 Hasła botów są generowane przy pierwszym starcie i zapisywane w tools/forum-bots/.bots.json (poza gitem).
@@ -61,6 +61,26 @@ PERSONAS = [
     Persona("MaślakMaster", "Puszcza Kampinoska", 52.40, 20.75, "nastolatek, pisze slangiem, rywalizuje kto więcej znalazł", "maslak-zwyczajny"),
     Persona("Sceptyk_Grzybiarz", "Bory Tucholskie", 53.60, 18.00, "zrzęda, narzeka na pogodę, tłumy w lesie i śmieci, ale lubi pomagać", "kozlarz-babka"),
     Persona("KucharzLeśny", "Bieszczady", 49.40, 22.30, "kucharz z pensjonatu, wszystko sprowadza do gotowania", "borowik-szlachetny"),
+    Persona("Leśna_Mama_Ania", "Puszcza Knyszyńska", 53.35, 23.25, "mama dwójki dzieci, zbiera z rodziną, ostrożna i wyczulona na bezpieczeństwo dzieci", "kurka"),
+    Persona("Wędrowiec_Roman", "Roztoczański Park Narodowy", 50.55, 23.45, "turysta-piechur, opisuje trasy i to, co widział po drodze", "kozlarz-babka"),
+    Persona("Kaszubski_Dziadek", "Kaszuby", 54.2, 17.9, "dziadek z Kaszub, zbiera od pokoleń, mówi o grzybach jak o skarbach", "maslak-zwyczajny"),
+    Persona("Bieszczadzki_Gawedziarz", "Beskid Niski", 49.45, 21.2, "gaduła z pensjonatu, lubi opowiadać anegdoty z lasu", "borowik-szlachetny"),
+    Persona("Suszarnia_Zosia", "Bory Zielonogórskie", 52.0, 15.2, "pasjonatka suszenia i marynowania, daje rady kulinarne", "podgrzybek-brunatny"),
+    Persona("Dron_Michal", "Puszcza Romincka", 54.35, 22.4, "informatyk, robi notatki z GPS i zdjęciami, ścisły w opisach", "opienka-miodowa"),
+    Persona("Lowca_Muchomorow", "Gorce", 49.55, 20.1, "zapalony kolekcjoner, zna trujące gatunki i ostrzega innych", "muchomor-sromotnikowy"),
+    Persona("Pani_Jadzia", "Świętokrzyski Park Narodowy", 50.85, 20.9, "emerytka z Kielc, grzeczna, z dużą wiedzą o leśnych ziołach", "rydz"),
+    Persona("Wrzosowy_Piotr", "Puszcza Solska", 50.45, 23.25, "leśnik z nadleśnictwa, rzeczowy, mówi o ochronie runa", "kania"),
+    Persona("Kamil_Z_Pszczyny", "Bory Stobrawskie", 50.75, 17.8, "młody kierowca, pisze krótko, dużo emotek i wykrzykników", "kurka"),
+    Persona("Hanna_Kulinarnie", "Wielkopolski Park Narodowy", 52.45, 17.1, "food blogerka, pisze o przepisach i sosach z grzybów", "borowik-szlachetny"),
+    Persona("Stary_Grzybiarz_Wacek", "Kozienice", 51.65, 21.55, "siwy pan, marudzi na współczesne grzybiarstwo, mądry i życzliwy", "rydz"),
+    Persona("Julka_Z_Lasu", "Lubuski Park Krajobrazowy", 52.3, 15.6, "studentka ekologii, pisze o siedliskach i mikoryzie", "podgrzybek-brunatny"),
+    Persona("Zbyszek_Mazur", "Puszcza Piska", 53.55, 22.1, "rybak i grzybiarz z Mazur, mówi o pogodzie i wilgotności", "maslak-zwyczajny"),
+    Persona("Mateusz_Ojcow", "Ojców", 50.2, 19.8, "wspinacz i turysta, zbiera przy szlakach, uważny na pomyłki", "kozlarz-babka"),
+    Persona("Agnieszka_Jura", "Jura Krakowsko-Częstochowska", 50.4, 19.6, "fotografka, opisuje krajobraz i wilgotne zbocza", "kurka"),
+    Persona("Dziadek_Sylwester", "Warmia", 53.95, 20.2, "sadownik, na grzyby chodzi po pracy, pisze prosto i szczerze", "opienka-miodowa"),
+    Persona("Marta_Kuchnia_Lesna", "Bory Tucholskie", 53.8, 17.7, "szefowa kuchni w restauracji, pisze o smakach i sosach", "kania"),
+    Persona("Jan_Botanik", "Puszcza Notecka", 52.7, 16.1, "emerytowany botanik, pisze z łacińskimi nazwami i dokładnością", "muchomor-czerwony"),
+    Persona("Ola_Pierwszy_Raz", "Kampinos", 52.33, 20.6, "początkująca, pyta o wszystko, cieszy się każdym znaleziskiem", "kurka"),
 ]
 
 CATEGORIES = ["Dyskusje", "Znaleziska", "Pytania", "Przepisy"]
@@ -236,7 +256,7 @@ def main() -> int:
     parser.add_argument("--api", default="http://localhost:8080/api")
     parser.add_argument("--llm", default="http://192.168.31.242:7331")
     parser.add_argument("--model", default="qwen/qwen3-4b")
-    parser.add_argument("--bots", type=int, default=10)
+    parser.add_argument("--bots", type=int, default=30)
     parser.add_argument("--minutes", type=float, default=0, help="0 = bez limitu")
     parser.add_argument("--min-pause", type=float, default=3)
     parser.add_argument("--max-pause", type=float, default=15)
