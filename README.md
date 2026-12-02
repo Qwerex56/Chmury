@@ -148,7 +148,7 @@ które zakładają konta, piszą wątki, odpowiadają sobie nawzajem i dodają z
 LLM przez API zgodne z OpenAI (domyślnie LM Studio pod `http://192.168.31.242:7331`, model `qwen/qwen3-4b`).
 
 ```bash
-python3 tools/forum-bots/bots.py                          # bez limitu, przerwa 20–90 s między akcjami
+python3 tools/forum-bots/bots.py                          # bez limitu, przerwa 3–15 s między akcjami
 python3 tools/forum-bots/bots.py --bots 5 --minutes 30 --llm http://localhost:1234
 ```
 

@@ -238,8 +238,8 @@ def main() -> int:
     parser.add_argument("--model", default="qwen/qwen3-4b")
     parser.add_argument("--bots", type=int, default=10)
     parser.add_argument("--minutes", type=float, default=0, help="0 = bez limitu")
-    parser.add_argument("--min-pause", type=float, default=20)
-    parser.add_argument("--max-pause", type=float, default=90)
+    parser.add_argument("--min-pause", type=float, default=3)
+    parser.add_argument("--max-pause", type=float, default=15)
     args = parser.parse_args()
 
     api, llm = Http(args.api), Llm(args.llm, args.model)
