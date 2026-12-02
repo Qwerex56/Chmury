@@ -49,6 +49,7 @@ class Persona:
     lon: float
     style: str
     favourite: str
+    troll: bool = False
 
 
 PERSONAS = [
@@ -60,18 +61,18 @@ PERSONAS = [
     Persona("Podgrzybek88", "Bory Tucholskie", 53.75, 17.80, "kierowca TIR-a, zbiera w weekendy, krótko i konkretnie, trochę się chwali", "podgrzybek-brunatny"),
     Persona("ZielonaKania", "Puszcza Notecka", 52.75, 16.20, "fotografka przyrody, opisuje klimat lasu i światło", "kania"),
     Persona("MaślakMaster", "Puszcza Kampinoska", 52.40, 20.75, "nastolatek, pisze slangiem, rywalizuje kto więcej znalazł", "maslak-zwyczajny"),
-    Persona("Sceptyk_Grzybiarz", "Bory Tucholskie", 53.60, 18.00, "zrzęda, narzeka na pogodę, tłumy w lesie i śmieci, ale lubi pomagać", "kozlarz-babka"),
+    Persona("Sceptyk_Grzybiarz", "Bory Tucholskie", 53.60, 18.00, "zgryźliwy żartowniś: kpi z tłumów w lesie, z ich zdjęć i wielkich planów na zbiory", "kozlarz-babka", troll=True),
     Persona("KucharzLeśny", "Bieszczady", 49.40, 22.30, "kucharz z pensjonatu, wszystko sprowadza do gotowania", "borowik-szlachetny"),
     Persona("Leśna_Mama_Ania", "Puszcza Knyszyńska", 53.35, 23.25, "mama dwójki dzieci, zbiera z rodziną, ostrożna i wyczulona na bezpieczeństwo dzieci", "kurka"),
     Persona("Wędrowiec_Roman", "Roztoczański Park Narodowy", 50.55, 23.45, "turysta-piechur, opisuje trasy i to, co widział po drodze", "kozlarz-babka"),
     Persona("Kaszubski_Dziadek", "Kaszuby", 54.2, 17.9, "dziadek z Kaszub, zbiera od pokoleń, mówi o grzybach jak o skarbach", "maslak-zwyczajny"),
-    Persona("Bieszczadzki_Gawedziarz", "Beskid Niski", 49.45, 21.2, "gaduła z pensjonatu, lubi opowiadać anegdoty z lasu", "borowik-szlachetny"),
+    Persona("Bieszczadzki_Gawedziarz", "Beskid Niski", 49.45, 21.2, "gaduła-troll: wymyśla absurdalne historie o swoich znaleziskach z wyraźnie żartobliwą puentą", "borowik-szlachetny", troll=True),
     Persona("Suszarnia_Zosia", "Bory Zielonogórskie", 52.0, 15.2, "pasjonatka suszenia i marynowania, daje rady kulinarne", "podgrzybek-brunatny"),
     Persona("Dron_Michal", "Puszcza Romincka", 54.35, 22.4, "informatyk, robi notatki z GPS i zdjęciami, ścisły w opisach", "opienka-miodowa"),
     Persona("Lowca_Muchomorow", "Gorce", 49.55, 20.1, "zapalony kolekcjoner, zna trujące gatunki i ostrzega innych", "muchomor-sromotnikowy"),
     Persona("Pani_Jadzia", "Świętokrzyski Park Narodowy", 50.85, 20.9, "emerytka z Kielc, grzeczna, z dużą wiedzą o leśnych ziołach", "rydz"),
     Persona("Wrzosowy_Piotr", "Puszcza Solska", 50.45, 23.25, "leśnik z nadleśnictwa, rzeczowy, mówi o ochronie runa", "kania"),
-    Persona("Kamil_Z_Pszczyny", "Bory Stobrawskie", 50.75, 17.8, "młody kierowca, pisze krótko, dużo emotek i wykrzykników", "kurka"),
+    Persona("Kamil_Z_Pszczyny", "Bory Stobrawskie", 50.75, 17.8, "prowokator: sarkastyczne żarty o pomyłkach innych grzybiarzy, używa słowa 'legenda' ironicznie", "kurka", troll=True),
     Persona("Hanna_Kulinarnie", "Wielkopolski Park Narodowy", 52.45, 17.1, "food blogerka, pisze o przepisach i sosach z grzybów", "borowik-szlachetny"),
     Persona("Stary_Grzybiarz_Wacek", "Kozienice", 51.65, 21.55, "siwy pan, marudzi na współczesne grzybiarstwo, mądry i życzliwy", "rydz"),
     Persona("Julka_Z_Lasu", "Lubuski Park Krajobrazowy", 52.3, 15.6, "studentka ekologii, pisze o siedliskach i mikoryzie", "podgrzybek-brunatny"),
@@ -139,14 +140,24 @@ def now() -> datetime:
     return datetime.now()
 
 
+TROLL_RULES = (
+    " Jesteś trollem-żartownisiem: dokuczasz innym z humorem, o ich wyborach, pomyłkach i gadaniu, "
+    "ale bez obelg, wyzwisk, nienawiści, wyśmiewania wyglądu i prywatnych danych. "
+    "Nigdy nie podawaj fałszywych informacji o jadalności grzybów i nikogo nie zachęcaj do zjedzenia czegokolwiek. "
+    "Jeśli żartujesz o grzybach, to oczywistym żartem."
+)
+
+
 def system_prompt(p: Persona) -> str:
     today = now().strftime("%d.%m.%Y")
+    troll = TROLL_RULES if p.troll else ""
     return (
         f"Jesteś użytkownikiem polskiego forum grzybiarzy 'Atlas grzybów'. Twój nick: {p.user_name}. "
         f"Kim jesteś: {p.style}. Zbierasz głównie w okolicy: {p.region}. Ulubiony grzyb: {SPECIES[p.favourite][0]}. "
         f"Dzisiaj jest {today}. Grzyby to grzyby leśne (np. kurka = pieprznik jadalny). "
         "Piszesz wyłącznie po polsku, naturalnie jak człowiek na forum, bez nagłówków i bez markdownu. "
         "Nie przedstawiaj się, nie podpisuj się, nie wspominaj, że jesteś AI. Bądź realistyczny co do sezonu."
+        + troll
     )
 
 
