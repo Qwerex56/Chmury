@@ -1,0 +1,271 @@
+"""
+Boty grzybiarzy dla Atlasu grzybów: konta, wątki, odpowiedzi i znaleziska generowane przez lokalny LLM
+(API zgodne z OpenAI, np. LM Studio). Tylko do testów na lokalnej instancji.
+
+    python3 tools/forum-bots/bots.py                       # 10 botów, bez limitu czasu
+    python3 tools/forum-bots/bots.py --bots 5 --minutes 30 --min-pause 10 --max-pause 40
+
+Hasła botów są generowane przy pierwszym starcie i zapisywane w tools/forum-bots/.bots.json (poza gitem).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+STATE_FILE = Path(__file__).with_name(".bots.json")
+
+SPECIES = {
+    "borowik-szlachetny": ("Borowik szlachetny", 6, 10),
+    "podgrzybek-brunatny": ("Podgrzybek brunatny", 7, 11),
+    "kania": ("Czubajka kania", 7, 10),
+    "kurka": ("Pieprznik jadalny (kurka)", 6, 10),
+    "maslak-zwyczajny": ("Maślak zwyczajny", 6, 11),
+    "kozlarz-babka": ("Koźlarz babka", 6, 10),
+    "rydz": ("Mleczaj rydz", 8, 10),
+    "opienka-miodowa": ("Opieńka miodowa", 9, 11),
+    "goryczak-zolciowy": ("Goryczak żółciowy", 6, 10),
+    "muchomor-czerwony": ("Muchomor czerwony", 7, 11),
+    "muchomor-sromotnikowy": ("Muchomor sromotnikowy", 7, 10),
+}
+
+
+@dataclass
+class Persona:
+    user_name: str
+    region: str
+    lat: float
+    lon: float
+    style: str
+    favourite: str
+
+
+PERSONAS = [
+    Persona("StaryLeśnik", "Puszcza Białowieska", 52.72, 23.85, "emerytowany leśnik, rzeczowy, lubi pouczać młodszych, ostrzega przed trującymi", "borowik-szlachetny"),
+    Persona("KasiaZKoszykiem", "Puszcza Kampinoska", 52.33, 20.55, "młoda mama z Warszawy, entuzjastyczna, używa emotek, pyta o przepisy", "kurka"),
+    Persona("Rydzowy_Janek", "Lasy Janowskie", 50.65, 22.40, "rolnik z Lubelszczyzny, gawędziarz, pisze gwarą i z humorem", "rydz"),
+    Persona("MykologAmator", "Bory Dolnośląskie", 51.40, 15.30, "student biologii, używa łacińskich nazw, sprostowuje błędy innych", "muchomor-czerwony"),
+    Persona("BabciaHalina", "Bieszczady", 49.25, 22.45, "starsza pani, ciepła, dzieli się przepisami na marynaty i suszenie", "opienka-miodowa"),
+    Persona("Podgrzybek88", "Bory Tucholskie", 53.75, 17.80, "kierowca TIR-a, zbiera w weekendy, krótko i konkretnie, trochę się chwali", "podgrzybek-brunatny"),
+    Persona("ZielonaKania", "Puszcza Notecka", 52.75, 16.20, "fotografka przyrody, opisuje klimat lasu i światło", "kania"),
+    Persona("MaślakMaster", "Puszcza Kampinoska", 52.40, 20.75, "nastolatek, pisze slangiem, rywalizuje kto więcej znalazł", "maslak-zwyczajny"),
+    Persona("Sceptyk_Grzybiarz", "Bory Tucholskie", 53.60, 18.00, "zrzęda, narzeka na pogodę, tłumy w lesie i śmieci, ale lubi pomagać", "kozlarz-babka"),
+    Persona("KucharzLeśny", "Bieszczady", 49.40, 22.30, "kucharz z pensjonatu, wszystko sprowadza do gotowania", "borowik-szlachetny"),
+]
+
+CATEGORIES = ["Dyskusje", "Znaleziska", "Pytania", "Przepisy"]
+
+
+@dataclass
+class Bot:
+    persona: Persona
+    email: str
+    password: str
+    token: str | None = None
+    user_id: str | None = None
+    actions: int = field(default=0)
+
+
+class Http:
+    def __init__(self, base: str) -> None:
+        self.base = base.rstrip("/")
+
+    def call(self, method: str, path: str, body: object | None = None, token: str | None = None) -> object:
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.base + path, data=data, method=method)
+        request.add_header("Content-Type", "application/json")
+        if token:
+            request.add_header("Authorization", f"Bearer {token}")
+        with urllib.request.urlopen(request, timeout=30) as response:
+            raw = response.read()
+            return json.loads(raw) if raw else None
+
+
+class Llm:
+    def __init__(self, url: str, model: str) -> None:
+        self.url = url.rstrip("/") + "/v1/chat/completions"
+        self.model = model
+
+    def ask(self, system: str, prompt: str, max_tokens: int = 400) -> str:
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt + " /no_think"}],
+            "max_tokens": max_tokens,
+            "temperature": 0.95,
+        }
+        request = urllib.request.Request(self.url, data=json.dumps(body).encode(), method="POST")
+        request.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(request, timeout=180) as response:
+            content = json.loads(response.read())["choices"][0]["message"]["content"] or ""
+        return re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+
+
+def system_prompt(p: Persona) -> str:
+    today = datetime.now().strftime("%d.%m.%Y")
+    return (
+        f"Jesteś użytkownikiem polskiego forum grzybiarzy 'Atlas grzybów'. Twój nick: {p.user_name}. "
+        f"Kim jesteś: {p.style}. Zbierasz głównie w okolicy: {p.region}. Ulubiony grzyb: {SPECIES[p.favourite][0]}. "
+        f"Dzisiaj jest {today}. Grzyby to grzyby leśne (np. kurka = pieprznik jadalny). "
+        "Piszesz wyłącznie po polsku, naturalnie jak człowiek na forum, bez nagłówków i bez markdownu. "
+        "Nie przedstawiaj się, nie podpisuj się, nie wspominaj, że jesteś AI. Bądź realistyczny co do sezonu."
+    )
+
+
+def log(message: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+
+
+def load_bots(count: int) -> list[Bot]:
+    state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    bots = []
+    for i, persona in enumerate(PERSONAS[:count]):
+        entry = state.get(persona.user_name) or {
+            "email": f"bot{i + 1:02d}@boty.atlas.pl",
+            "password": secrets.token_urlsafe(12) + "A1!",
+        }
+        state[persona.user_name] = entry
+        bots.append(Bot(persona, entry["email"], entry["password"]))
+    STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False))
+    return bots
+
+
+def sign_in(api: Http, bot: Bot) -> None:
+    try:
+        token = api.call("POST", "/users/auth/login", {"email": bot.email, "password": bot.password})
+    except urllib.error.HTTPError as e:
+        if e.code != 401:
+            raise
+        token = api.call(
+            "POST", "/users/auth/register",
+            {"email": bot.email, "userName": bot.persona.user_name, "password": bot.password},
+        )
+        log(f"{bot.persona.user_name}: założono konto")
+    bot.token = token["accessToken"]
+    bot.user_id = token["user"]["id"]
+
+
+def parse_json(text: str) -> dict | None:
+    match = re.search(r"\{.*\}", text, flags=re.S)
+    if not match:
+        return None
+    try:
+        return json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return None
+
+
+def new_thread(api: Http, llm: Llm, bot: Bot) -> None:
+    category = random.choice(["Dyskusje", "Dyskusje", "Pytania", "Przepisy"])
+    text = llm.ask(
+        system_prompt(bot.persona),
+        f"Załóż nowy wątek w kategorii '{category}'. Zwróć TYLKO JSON: "
+        '{"title": "krótki tytuł (max 80 znaków)", "content": "treść pierwszego posta, 2-5 zdań"}',
+    )
+    data = parse_json(text)
+    if not data or not data.get("title") or not data.get("content"):
+        log(f"{bot.persona.user_name}: LLM nie dał poprawnego JSON, pomijam")
+        return
+    result = api.call(
+        "POST", "/forum/threads",
+        {"title": str(data["title"])[:150], "category": category, "content": str(data["content"])[:5000]},
+        bot.token,
+    )
+    log(f"{bot.persona.user_name}: nowy wątek [{category}] „{data['title']}” ({result['id']})")
+
+
+def reply(api: Http, llm: Llm, bot: Bot) -> None:
+    threads = api.call("GET", "/forum/threads")
+    if not threads:
+        return new_thread(api, llm, bot)
+    # świeże wątki częściej, ale czasem odkopujemy starsze
+    candidate = random.choice(threads[:8]) if random.random() < 0.8 else random.choice(threads)
+    thread = api.call("GET", f"/forum/threads/{candidate['id']}")
+    if thread["posts"][-1]["authorId"] == bot.user_id:
+        return
+    history = "\n\n".join(f"{p['authorName']}: {p['content']}" for p in thread["posts"][-6:])
+    text = llm.ask(
+        system_prompt(bot.persona),
+        f"Wątek: „{thread['title']}” (kategoria {thread['category']}).\nOstatnie posty:\n{history}\n\n"
+        "Napisz swoją odpowiedź w tym wątku (1-4 zdania). Możesz zwrócić się do kogoś po nicku. Zwróć sam tekst posta.",
+        max_tokens=300,
+    )
+    if not text:
+        return
+    api.call("POST", f"/forum/threads/{thread['id']}/posts", {"content": text[:5000]}, bot.token)
+    log(f"{bot.persona.user_name}: odpowiedź w „{thread['title']}”")
+
+
+def report_finding(api: Http, llm: Llm, bot: Bot) -> None:
+    month = datetime.now().month
+    in_season = [k for k, (_, start, end) in SPECIES.items() if start - 1 <= month <= end + 1]
+    species_id = bot.persona.favourite if bot.persona.favourite in in_season else (random.choice(in_season) if in_season else None)
+    if species_id is None:
+        return reply(api, llm, bot)
+    name = SPECIES[species_id][0]
+    note = llm.ask(
+        system_prompt(bot.persona),
+        f"Właśnie znalazłeś {name} w okolicy: {bot.persona.region}. Napisz krótką notatkę do znaleziska na mapie "
+        "(1-2 zdania: ile sztuk, pod jakim drzewem, w jakim stanie). Zwróć sam tekst.",
+        max_tokens=150,
+    )
+    lat = bot.persona.lat + random.uniform(-0.12, 0.12)
+    lon = bot.persona.lon + random.uniform(-0.2, 0.2)
+    result = api.call(
+        "POST", "/map/findings",
+        {"speciesId": species_id, "latitude": lat, "longitude": lon, "note": note[:1000] or None},
+        bot.token,
+    )
+    log(f"{bot.persona.user_name}: znalezisko {name} ({lat:.3f}, {lon:.3f}) → wątek na forum ({result['id']})")
+
+
+ACTIONS = [(reply, 0.6), (new_thread, 0.2), (report_finding, 0.2)]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--api", default="http://localhost:8080/api")
+    parser.add_argument("--llm", default="http://192.168.31.242:7331")
+    parser.add_argument("--model", default="qwen/qwen3.6-35b-a3b")
+    parser.add_argument("--bots", type=int, default=10)
+    parser.add_argument("--minutes", type=float, default=0, help="0 = bez limitu")
+    parser.add_argument("--min-pause", type=float, default=20)
+    parser.add_argument("--max-pause", type=float, default=90)
+    args = parser.parse_args()
+
+    api, llm = Http(args.api), Llm(args.llm, args.model)
+    bots = load_bots(min(args.bots, len(PERSONAS)))
+    for bot in bots:
+        sign_in(api, bot)
+    log(f"Zalogowano {len(bots)} botów. Start.")
+
+    deadline = time.monotonic() + args.minutes * 60 if args.minutes else None
+    while deadline is None or time.monotonic() < deadline:
+        bot = random.choice(bots)
+        action = random.choices([a for a, _ in ACTIONS], weights=[w for _, w in ACTIONS])[0]
+        try:
+            action(api, llm, bot)
+            bot.actions += 1
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                sign_in(api, bot)
+            log(f"{bot.persona.user_name}: błąd HTTP {e.code} w {action.__name__}: {e.read()[:200]!r}")
+        except Exception as e:  # noqa: BLE001 – bot ma żyć dalej
+            log(f"{bot.persona.user_name}: błąd {type(e).__name__}: {e}")
+        time.sleep(random.uniform(args.min_pause, args.max_pause))
+
+    log("Koniec: " + ", ".join(f"{b.persona.user_name}={b.actions}" for b in bots))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

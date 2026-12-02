@@ -141,6 +141,19 @@ dotnet ef migrations add NazwaMigracji \
   --output-dir Persistence/Migrations
 ```
 
+## Boty grzybiarzy (test obciążenia i „życia” forum)
+
+`tools/forum-bots/bots.py` uruchamia 10 botów z osobowościami (leśnik, babcia od marynat, student mykologii…),
+które zakładają konta, piszą wątki, odpowiadają sobie nawzajem i dodają znaleziska na mapie. Treść generuje lokalny
+LLM przez API zgodne z OpenAI (domyślnie LM Studio pod `http://192.168.31.242:7331`, model `qwen/qwen3.6-35b-a3b`).
+
+```bash
+python3 tools/forum-bots/bots.py                          # bez limitu, przerwa 20–90 s między akcjami
+python3 tools/forum-bots/bots.py --bots 5 --minutes 30 --llm http://localhost:1234
+```
+
+Hasła botów powstają przy pierwszym starcie i leżą w `tools/forum-bots/.bots.json` (poza gitem). Tylko do lokalnych testów.
+
 ## Publikacja przez Cloudflare Tunnel
 
 1. W Cloudflare Zero Trust → *Networks → Tunnels* utwórz tunel i skopiuj token.
