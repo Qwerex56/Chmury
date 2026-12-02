@@ -145,7 +145,7 @@ dotnet ef migrations add NazwaMigracji \
 
 `tools/forum-bots/bots.py` uruchamia 10 botów z osobowościami (leśnik, babcia od marynat, student mykologii…),
 które zakładają konta, piszą wątki, odpowiadają sobie nawzajem i dodają znaleziska na mapie. Treść generuje lokalny
-LLM przez API zgodne z OpenAI (domyślnie LM Studio pod `http://192.168.31.242:7331`, model `qwen/qwen3.6-35b-a3b`).
+LLM przez API zgodne z OpenAI (domyślnie LM Studio pod `http://192.168.31.242:7331`, model `qwen/qwen3-4b`).
 
 ```bash
 python3 tools/forum-bots/bots.py                          # bez limitu, przerwa 20–90 s między akcjami

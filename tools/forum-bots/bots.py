@@ -235,7 +235,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--api", default="http://localhost:8080/api")
     parser.add_argument("--llm", default="http://192.168.31.242:7331")
-    parser.add_argument("--model", default="qwen/qwen3.6-35b-a3b")
+    parser.add_argument("--model", default="qwen/qwen3-4b")
     parser.add_argument("--bots", type=int, default=10)
     parser.add_argument("--minutes", type=float, default=0, help="0 = bez limitu")
     parser.add_argument("--min-pause", type=float, default=20)
