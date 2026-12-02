@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import re
 import secrets
@@ -130,8 +131,16 @@ class Llm:
         return re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
 
 
+def now() -> datetime:
+    """Ta sama udawana data co w stosie (zmienna FAKETIME, np. "@2026-10-15 12:00:00"), inaczej prawdziwa."""
+    fake = os.environ.get("FAKETIME", "").strip()
+    if fake.startswith("@"):
+        return datetime.strptime(fake[1:], "%Y-%m-%d %H:%M:%S")
+    return datetime.now()
+
+
 def system_prompt(p: Persona) -> str:
-    today = datetime.now().strftime("%d.%m.%Y")
+    today = now().strftime("%d.%m.%Y")
     return (
         f"Jesteś użytkownikiem polskiego forum grzybiarzy 'Atlas grzybów'. Twój nick: {p.user_name}. "
         f"Kim jesteś: {p.style}. Zbierasz głównie w okolicy: {p.region}. Ulubiony grzyb: {SPECIES[p.favourite][0]}. "
@@ -226,7 +235,7 @@ def reply(api: Http, llm: Llm, bot: Bot) -> None:
 
 
 def report_finding(api: Http, llm: Llm, bot: Bot) -> None:
-    month = datetime.now().month
+    month = now().month
     in_season = [k for k, (_, start, end) in SPECIES.items() if start - 1 <= month <= end + 1]
     species_id = bot.persona.favourite if bot.persona.favourite in in_season else (random.choice(in_season) if in_season else None)
     if species_id is None:

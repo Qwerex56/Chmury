@@ -6,6 +6,11 @@ x-dotnet-env: &dotnet-env
   RabbitMq__Host: rabbitmq
   RabbitMq__Username: atlas
   RabbitMq__Password: ${RABBITMQ_PASSWORD:-atlas}
+  # Udawana data dla całego stosu (libfaketime): sezon grzybów bez czekania. Zmień w .env (FAKETIME=...).
+  # Żeby wyłączyć: usuń trzy linie LD_PRELOAD / FAKETIME / FAKETIME_DONT_RESET w tym bloku i w prediction-api.
+  LD_PRELOAD: /usr/local/lib/libfaketime.so.1
+  FAKETIME: ${FAKETIME:-@2026-10-15 12:00:00}
+  FAKETIME_DONT_RESET: "1"
 
 x-dotnet-depends: &dotnet-depends
   postgres:
@@ -16,6 +21,7 @@ x-dotnet-depends: &dotnet-depends
 services:
   # ---------- infrastruktura ----------
   postgres:
+    platform: linux/x86_64
     image: postgis/postgis:17-3.5
     environment:
       POSTGRES_USER: atlas
@@ -72,6 +78,9 @@ services:
     build: ./src/Services/Prediction
     environment:
       MAP_API_URL: http://map-api:8080
+      LD_PRELOAD: /usr/local/lib/libfaketime.so.1
+      FAKETIME: ${FAKETIME:-@2026-10-15 12:00:00}
+      FAKETIME_DONT_RESET: "1"
 
   # ---------- wejście ----------
   frontend:
