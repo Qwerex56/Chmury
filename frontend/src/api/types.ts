@@ -63,18 +63,27 @@ export interface OutlookDay {
   rain_sum_14d: number
 }
 
-export interface HeatCell {
+/** Mapa szans na dzień: siatka ~5 km nad Polską. `cells`: base64, bajt na komórkę wierszami od południa,
+ *  0..scale = szansa 0..1, 255 = poza Polską. */
+export interface PredictionGrid {
+  day: string
   south: number
   west: number
-  north: number
-  east: number
-  score: number
+  d_lat: number
+  d_lon: number
+  rows: number
+  cols: number
+  scale: number
+  cells: string
 }
 
-export interface Heatmap {
-  weather: Weather
-  history_available: boolean
-  cells: HeatCell[]
+export interface GridDays {
+  today: string
+  live_from: string
+  live_to: string
+  season_from: string
+  season_to: string
+  cached: string[]
 }
 
 export type ForumCategory = 'Dyskusje' | 'Znaleziska' | 'Pytania' | 'Przepisy'

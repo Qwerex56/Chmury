@@ -1,21 +1,25 @@
 """
-Pogoda z Open-Meteo (bez klucza API): 14 dni wstecz + 7 dni prognozy w jednym zapytaniu.
-Gdy API jest niedostępne, używamy klimatologii dla Polski.
+Pogoda: klimatologia, interpolacja pola i wybór API Open-Meteo dla dat (pobieranie i cache: app/store.py):
+- daty od ~90 dni wstecz do +15 dni: API prognozy (dla przeszłości zwraca pomiary/analizę),
+- starsze: archiwum (ERA5),
+- dalsza przyszłość albo awaria API: klimatologia dla Polski.
+
+Do siatki całego kraju pogodę trzyma app/store.py (240 węzłów co ~55 km, interpolowane do komórek 5 km).
 """
 
 from __future__ import annotations
 
 import logging
-import time
+import math
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-import httpx
 
 log = logging.getLogger(__name__)
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
-PAST_DAYS = 14
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+PAST_DAYS = 14  # opady sumujemy z 14 dni, temperaturę uśredniamy z 7
 FORECAST_DAYS = 7
 
 # Średnia temperatura i suma opadów z 14 dni dla Polski, wg miesiąca (przybliżenie).
@@ -30,25 +34,26 @@ CLIMATE = {
 class WeatherSummary:
     mean_temp_7d: float
     rain_sum_14d: float
-    source: str  # "open-meteo" albo "klimatologia"
+    source: str  # "open-meteo", "open-meteo (archiwum)" albo "klimatologia"
 
 
 @dataclass(frozen=True)
 class DailySeries:
-    """Dzienne dane od (dziś - 14) do (dziś + 6). Indeks PAST_DAYS to dzisiaj."""
+    """Kolejne dni od first_day: średnia temperatura i suma opadów."""
 
     first_day: date
     temps: list[float]
     rains: list[float]
+    source: str = "open-meteo"
 
     def summary_for(self, day_index: int) -> WeatherSummary:
         temps = self.temps[max(0, day_index - 6): day_index + 1]
         rains = self.rains[max(0, day_index - 13): day_index + 1]
-        return WeatherSummary(sum(temps) / len(temps), sum(rains), "open-meteo")
+        return WeatherSummary(sum(temps) / len(temps), sum(rains), self.source)
 
-
-_cache: dict[tuple[float, float], tuple[float, DailySeries | None]] = {}
-_CACHE_SECONDS = 3600
+    def summary_on(self, day: date) -> WeatherSummary | None:
+        index = (day - self.first_day).days
+        return self.summary_for(index) if 0 <= index < len(self.temps) else None
 
 
 def climatology(month: int) -> WeatherSummary:
@@ -66,54 +71,53 @@ def _fill_gaps(values: list[float | None]) -> list[float]:
     return result
 
 
-async def _get_series(lat: float, lon: float, today: date) -> DailySeries | None:
-    key = (round(lat, 1), round(lon, 1))
-    cached = _cache.get(key)
-    if cached and time.monotonic() - cached[0] < _CACHE_SECONDS:
-        return cached[1]
+def source_for(start: date, end: date, real_today: date | None = None) -> tuple[str, str] | None:
+    """Które API ma dane dla okna [start, end]; None = żadne (klimatologia)."""
+    real_today = real_today or date.today()  # prawdziwa data: od niej zależy, co Open-Meteo ma
+    if end > real_today + timedelta(days=15):
+        return None
+    if start >= real_today - timedelta(days=90):
+        return OPEN_METEO_URL, "open-meteo"
+    if end <= real_today - timedelta(days=6):
+        return ARCHIVE_URL, "open-meteo (archiwum)"
+    return None
 
-    params = {
-        "latitude": key[0],
-        "longitude": key[1],
-        "daily": "temperature_2m_mean,precipitation_sum",
-        "past_days": PAST_DAYS,
-        "forecast_days": FORECAST_DAYS,
-        "timezone": "Europe/Warsaw",
-    }
-    try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            response = await client.get(OPEN_METEO_URL, params=params)
-            response.raise_for_status()
-            daily = response.json()["daily"]
-        series: DailySeries | None = DailySeries(
-            date.fromisoformat(daily["time"][0]),
-            _fill_gaps(daily["temperature_2m_mean"]),
-            _fill_gaps(daily["precipitation_sum"]),
+
+# --- pole pogody nad Polską ---------------------------------------------------------------------------
+
+FIELD_SOUTH, FIELD_NORTH = 48.5, 55.5
+FIELD_WEST, FIELD_EAST = 13.5, 24.75
+FIELD_STEP_LAT, FIELD_STEP_LON = 0.5, 0.75
+
+
+@dataclass(frozen=True)
+class DayWeather:
+    """Podsumowania pogody na jeden dzień w węzłach rzadkiej siatki."""
+
+    grid: list[list[WeatherSummary]]
+    source: str
+
+    def at(self, lat: float, lon: float) -> WeatherSummary:
+        """Interpolacja dwuliniowa między węzłami siatki."""
+        y = min(max((lat - FIELD_SOUTH) / FIELD_STEP_LAT, 0.0), len(self.grid) - 1.0)
+        x = min(max((lon - FIELD_WEST) / FIELD_STEP_LON, 0.0), len(self.grid[0]) - 1.0)
+        r0, c0 = min(int(y), len(self.grid) - 2), min(int(x), len(self.grid[0]) - 2)
+        fy, fx = y - r0, x - c0
+        corners = (
+            (self.grid[r0][c0], (1 - fy) * (1 - fx)),
+            (self.grid[r0][c0 + 1], (1 - fy) * fx),
+            (self.grid[r0 + 1][c0], fy * (1 - fx)),
+            (self.grid[r0 + 1][c0 + 1], fy * fx),
         )
-    except Exception as exc:  # noqa: BLE001 – każda awaria API = fallback
-        log.warning("Open-Meteo niedostępne (%s), używam klimatologii", exc)
-        series = None
-
-    _cache[key] = (time.monotonic(), series)
-    return series
-
-
-async def get_weather(lat: float, lon: float, today: date | None = None) -> WeatherSummary:
-    """Pogoda "na dziś": średnia temperatura z 7 dni i suma opadów z 14 dni."""
-    today = today or date.today()
-    series = await _get_series(lat, lon, today)
-    if series is None:
-        return climatology(today.month)
-    return series.summary_for(min(PAST_DAYS, len(series.temps) - 1))
+        return WeatherSummary(
+            sum(w.mean_temp_7d * k for w, k in corners),
+            sum(w.rain_sum_14d * k for w, k in corners),
+            self.source,
+        )
 
 
-async def get_outlook(lat: float, lon: float, today: date | None = None) -> list[tuple[date, WeatherSummary]]:
-    """Pogoda dla dziś i kolejnych dni prognozy (okna kroczące liczone na każdy dzień)."""
-    today = today or date.today()
-    series = await _get_series(lat, lon, today)
-    if series is None:
-        return [(today + timedelta(days=i), climatology((today + timedelta(days=i)).month)) for i in range(FORECAST_DAYS)]
-    return [
-        (series.first_day + timedelta(days=i), series.summary_for(i))
-        for i in range(PAST_DAYS, len(series.temps))
-    ]
+def field_nodes() -> tuple[int, int, list[tuple[float, float]]]:
+    rows = math.floor((FIELD_NORTH - FIELD_SOUTH) / FIELD_STEP_LAT) + 1
+    cols = math.floor((FIELD_EAST - FIELD_WEST) / FIELD_STEP_LON) + 1
+    nodes = [(FIELD_SOUTH + r * FIELD_STEP_LAT, FIELD_WEST + c * FIELD_STEP_LON) for r in range(rows) for c in range(cols)]
+    return rows, cols, nodes

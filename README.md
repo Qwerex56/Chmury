@@ -13,9 +13,13 @@ atlas gatunków, predykcja z historią znalezisk i prognozą na 7 dni, forum z m
 - **Mapa:** znaleziska na mapie (filtr gatunku, okresu, „tylko moje”), dodawanie kliknięciem, usuwanie
   (autor lub moderator), link ze znaleziska do dyskusji na forum i z forum do punktu na mapie.
 - **Atlas gatunków:** opis, jadalność, kalendarz sezonu i aktywność znalezisk dla każdego gatunku.
-- **Predykcja:** szansa na grzyby w punkcie i warstwa na mapie z pogody (Open-Meteo), sezonu gatunku
-  i historii znalezisk z okolicy (2 lata, serwis Mapa); prognoza na dziś + 6 dni z najlepszym dniem.
-- **Forum:** kategorie, wyszukiwarka, „moje wątki”, edycja i usuwanie postów oraz wątków (autor lub moderator),
+- **Predykcja:** siatka ~5 km nad całą Polską (~12,5 tys. komórek) na mapie z suwakiem dni (odtwarzanie, ← →):
+  „Ostatnie dni” (30 dni wstecz + 7 dni prognozy, liczone w tle co 15 min, więc przewijanie nie czeka)
+  i „Sezon” (każdy dzień ostatniego sezonu jako pliki statyczne). Reguła bazowa: sezon gatunku, temperatura
+  z 7 dni i opady z 14 dni z Open-Meteo (prognoza albo archiwum, ~55 km, interpolowane do komórek), silnie
+  poprawiana znaleziskami (jądro Gaussa σ 5 km, zasięg 15 km, waga maleje o połowę co tydzień od dnia znalezienia, po ~10 tygodniach znalezisko przestaje się liczyć). Mapa na dzień
+  z przeszłości uwzględnia tylko wcześniejsze znaleziska. Prognoza dla klikniętego punktu z 7 dniami do przodu.
+- **Forum:** wygląd klasycznego forum (tabele, awatary, podpisy, cytowanie [quote], szybka odpowiedź), kategorie, wyszukiwarka, „moje wątki”, edycja i usuwanie postów oraz wątków (autor lub moderator),
   automatyczne wątki z nowych znalezisk.
 
 ## Architektura
@@ -43,7 +47,7 @@ atlas gatunków, predykcja z historią znalezisk i prognozą na 7 dni, forum z m
 | Użytkownicy | .NET 10, EF Core, JWT | rejestracja, logowanie, wydawanie tokenów, hasło | `POST /api/users/auth/register`, `POST /api/users/auth/login`, `GET /api/users/me`, `PUT /api/users/me/password` |
 | Forum | .NET 10, EF Core, MassTransit | wątki, posty, moderacja, wątki z nowych znalezisk | `GET /api/forum/threads?category&q&mine`, `POST /api/forum/threads`, `GET/DELETE /api/forum/threads/{id}`, `GET /api/forum/threads/by-finding/{findingId}`, `POST /api/forum/threads/{id}/posts`, `PUT/DELETE /api/forum/threads/{id}/posts/{postId}` |
 | Mapa | .NET 10, EF Core + NetTopologySuite, PostGIS | znaleziska, atlas gatunków | `GET /api/map/findings?south&west&north&east&species&days&mine&limit`, `POST /api/map/findings`, `GET/DELETE /api/map/findings/{id}`, `GET /api/map/species` |
-| Predykcja | Python 3.13, FastAPI | prognoza dla punktu (z outlookiem 7 dni), warstwa szans na mapie | `GET /api/prediction/forecast?lat&lon`, `GET /api/prediction/heatmap?south&west&north&east&size` |
+| Predykcja | Python 3.13, FastAPI | prognoza dla punktu (z outlookiem 7 dni), warstwa szans na mapie | `GET /api/prediction/forecast?lat&lon`, `GET /api/prediction/grid?day`, `GET /api/prediction/grid/days` |
 | Bramka | YARP | routing `/api/*` i frontendu | `GET /health` |
 
 Każdy serwis ma `GET /health`. Tokeny JWT wydaje serwis Użytkownicy, a każdy serwis .NET weryfikuje je sam
@@ -96,7 +100,40 @@ docker compose up -d --build
 Konto demo: **demo@atlas.pl / Grzybek123!** Bazy wypełniają się przykładowymi danymi przy pierwszym starcie
 (11 gatunków z opisami, ~60 świeżych znalezisk i ~300 historycznych z dwóch poprzednich sezonów w polskich lasach,
 kilka wątków na forum, część od konta demo). Konto demo ma stałe Id (`Atlas.Contracts.Users.DemoAccount`),
-więc wpisy z seederów Forum i Mapy należą do niego. Bazę od zera odtworzysz przez `docker compose down -v`. Poza sezonem (zima) prognoza i warstwa predykcji pokazują szanse bliskie zeru: to zamierzone.
+więc wpisy z seederów Forum i Mapy należą do niego. Bazę od zera odtworzysz przez `docker compose down -v`. Poza sezonem (zima) szanse na żywo są bliskie zeru, dlatego mapa otwiera się wtedy na zeszłym sezonie.
+
+### Cache map (najpierw cache)
+
+Wszystko, co dotyczy mapy, czyta najpierw cache na wolumenie `prediction-cache` (`/data/cache` w kontenerze),
+który przeżywa restarty i przebudowy:
+
+- `weather/<dzień>.json`: pogoda w 240 węzłach. Dni starsze niż 5 dni są ostateczne i nigdy nie są pobierane
+  ponownie; świeższe i prognoza są ważne godzinę. Brakujące dni idą z Open-Meteo całymi blokami po 14 dni
+  (tyle kosztuje jedno "wywołanie"), z dławieniem pod limit 600/min.
+- `grids/<dzień>.json`: gotowa mapa z odciskiem znalezisk, z których powstała. Model liczy mapę **tylko przy
+  chybieniu**: brak pliku, nowe/usunięte znalezisko sprzed tego dnia albo nieostateczna pogoda starsza niż godzina.
+  Nie ma liczenia "na zapas" w tle.
+- Znaleziska: serwis słucha zdarzeń `FindingReported`/`FindingRemoved` z RabbitMQ (kolejka
+  `prediction-finding-events`). Pierwsze zdarzenie otwiera okno 1 h (`FINDING_EVENTS_DEBOUNCE_SECONDS`),
+  kolejne dołączają do paczki; po oknie stan znalezisk odświeża się raz i przeliczane są tylko zapisane mapy,
+  które się zmieniły. Między paczkami mapy liczą się ze stałego stanu (awaryjnie odświeżanego co 6 h).
+  `/health` pokazuje oczekujące zdarzenia i godzinę zastosowania.
+- HTTP: dni z ostateczną pogodą `max-age=3600`, reszta `max-age=300`, zawsze z `ETag` (odpowiedź 304).
+- Gdy Open-Meteo chwilowo odmawia (limit), `/grid` odpowiada 503 z `Retry-After`, a mapa sama ponawia.
+
+Dostępne dni: bieżący (przed czerwcem zeszłoroczny) sezon od 1.06 oraz 30 dni wstecz i 7 do przodu.
+Zimny start (pusty wolumen) jest wolniejszy przy pierwszym otwarciu dnia. Opcjonalnie można zasilić cache z góry:
+
+```bash
+docker compose run --rm prediction-api python -m app.prefill                       # cały sezon (~kilka min)
+docker compose run --rm prediction-api python -m app.prefill --from 2026-09-01 --to 2026-09-30
+```
+
+Kafelki mapy (OpenStreetMap) idą przez cache nginx we frontendzie (`/tiles/z/x/y.png`, wolumen `tile-cache`,
+do 2 GB): każdy kafelek pobierany z OSM raz, potem z dysku; po 30 dniach odświeżany w tle, a przy awarii OSM
+serwowany z kopii. Nagłówek `X-Tile-Cache` pokazuje HIT/MISS.
+
+Wyczyszczenie cache: `docker volume rm chmury_prediction-cache chmury_tile-cache` (przy zatrzymanym stosie).
 
 ## Praca lokalna (Rider / VS Code)
 
@@ -170,7 +207,7 @@ swój serwis bez konfliktów: **Użytkownicy**, **Forum**, **Mapa**, **Predykcja
 ## Co dalej
 
 - Zdjęcia znalezisk i klastrowanie markerów przy dużej liczbie punktów.
-- Predykcja: dane GBIF i mapa lasów zamiast szumu terenu tam, gdzie brak historii znalezisk.
+- Predykcja: mapa lasów (np. Corine Land Cover) zamiast stałego siedliska bazowego tam, gdzie brak obserwacji; dane GBIF.
 - Użytkownicy: refresh tokeny, zmiana nazwy (propagacja zdarzeniem do Forum i Mapy), panel nadawania roli moderatora.
 - Forum: stronicowanie, powiadomienia o odpowiedziach.
 - OpenTelemetry i health checki baz w `/health/ready`.

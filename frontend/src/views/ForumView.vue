@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, post, query } from '../api/client'
 import type { ForumCategory, ThreadSummary } from '../api/types'
 import { auth } from '../stores/auth'
+import { forumDate } from '../forum'
 
-const categories: ForumCategory[] = ['Dyskusje', 'Znaleziska', 'Pytania', 'Przepisy']
+const categories: { name: ForumCategory; description: string }[] = [
+  { name: 'Dyskusje', description: 'Rozmowy o wszystkim, co rośnie w lesie' },
+  { name: 'Znaleziska', description: 'Wasze zbiory prosto z mapy' },
+  { name: 'Pytania', description: 'Co to za grzyb? Pomóżcie oznaczyć!' },
+  { name: 'Przepisy', description: 'Marynaty, sosy, suszenie i inne cuda' },
+]
 const router = useRouter()
 
 const category = ref<ForumCategory | ''>('')
@@ -20,6 +26,10 @@ const showForm = ref(false)
 const title = ref('')
 const newCategory = ref<ForumCategory>('Dyskusje')
 const content = ref('')
+
+const currentCategory = computed(() => categories.find((c) => c.name === category.value))
+const isNew = (t: ThreadSummary) => Date.now() - new Date(t.lastActivityAt).getTime() < 2 * 24 * 3600 * 1000
+const isHot = (t: ThreadSummary) => t.postCount >= 10
 
 async function load() {
   loading.value = true
@@ -48,7 +58,10 @@ async function create() {
   }
 }
 
-const date = (iso: string) => new Date(iso).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })
+function openNew() {
+  newCategory.value = category.value || 'Dyskusje'
+  showForm.value = !showForm.value
+}
 
 onMounted(load)
 watch([category, mine], load)
@@ -59,59 +72,112 @@ watch(search, () => {
 </script>
 
 <template>
-  <div class="head">
-    <h1>Forum grzybiarzy</h1>
-    <button v-if="auth.isLoggedIn" @click="showForm = !showForm">{{ showForm ? 'Anuluj' : 'Nowy wątek' }}</button>
-    <RouterLink v-else to="/logowanie" class="muted">Zaloguj się, żeby pisać</RouterLink>
+  <div class="breadcrumbs">
+    <RouterLink to="/">Atlas Grzybów</RouterLink>
+    <a href="#" @click.prevent="category = ''">Forum</a>
+    <span v-if="currentCategory">{{ currentCategory.name }}</span>
   </div>
 
-  <form v-if="showForm" class="card form" @submit.prevent="create">
-    <label>Tytuł <input v-model="title" required minlength="3" /></label>
-    <label>
-      Kategoria
-      <select v-model="newCategory">
-        <option v-for="c in categories" :key="c">{{ c }}</option>
-      </select>
-    </label>
-    <label>Treść <textarea v-model="content" required /></label>
-    <button>Opublikuj</button>
+  <div class="toolbar">
+    <h1>{{ currentCategory ? currentCategory.name : 'Forum grzybiarzy' }}</h1>
+    <button v-if="auth.isLoggedIn" class="main" @click="openNew">{{ showForm ? 'Anuluj' : '✎ Nowy temat' }}</button>
+    <RouterLink v-else to="/logowanie" class="button">Zaloguj się, by pisać</RouterLink>
+  </div>
+
+  <form v-if="showForm" class="new-topic" @submit.prevent="create">
+    <table class="forumline">
+      <tr><th colspan="2">Napisz nowy temat</th></tr>
+      <tr>
+        <td class="row2 label-cell"><b>Temat</b></td>
+        <td class="row1"><input v-model="title" required minlength="3" maxlength="200" /></td>
+      </tr>
+      <tr>
+        <td class="row2 label-cell"><b>Dział</b></td>
+        <td class="row1">
+          <select v-model="newCategory">
+            <option v-for="c in categories" :key="c.name">{{ c.name }}</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="row2 label-cell"><b>Treść</b><br /><span class="gensmall muted">[b]pogrubienie[/b]<br />[i]kursywa[/i]</span></td>
+        <td class="row1"><textarea v-model="content" required /></td>
+      </tr>
+      <tr><td colspan="2" class="cat center"><button class="main">Wyślij</button></td></tr>
+    </table>
   </form>
 
-  <div class="tabs">
-    <button :class="{ active: category === '' }" @click="category = ''">Wszystkie</button>
-    <button v-for="c in categories" :key="c" :class="{ active: category === c }" @click="category = c">{{ c }}</button>
-  </div>
+  <table v-if="!category" class="forumline">
+    <tr><th>Dział</th><th class="center">Tematy</th></tr>
+    <tr v-for="c in categories" :key="c.name">
+      <td class="row1">
+        <span class="folder">📁</span>
+        <a href="#" class="forumlink" @click.prevent="category = c.name">{{ c.name }}</a>
+        <div class="gensmall muted">{{ c.description }}</div>
+      </td>
+      <td class="row2 center count">{{ loading ? '…' : threads.filter((t) => t.category === c.name).length }}</td>
+    </tr>
+  </table>
 
-  <div class="filters">
-    <input v-model="search" type="search" placeholder="Szukaj w tytułach i postach…" />
-    <label v-if="auth.isLoggedIn" class="check"><input v-model="mine" type="checkbox" /> Tylko moje wątki</label>
-  </div>
-
+  <table class="forumline">
+    <tr>
+      <th colspan="2">{{ category ? 'Tematy' : 'Wszystkie tematy' }}</th>
+      <th class="center">Odpowiedzi</th>
+      <th class="center">Autor</th>
+      <th class="center">Ostatni post</th>
+    </tr>
+    <tr>
+      <td colspan="5" class="cat">
+        <div class="filters">
+          <input v-model="search" type="search" placeholder="Szukaj w tematach i postach…" />
+          <label v-if="auth.isLoggedIn" class="check"><input v-model="mine" type="checkbox" /> tylko moje tematy</label>
+        </div>
+      </td>
+    </tr>
+    <tr v-if="loading"><td colspan="5" class="row1 center muted">Wczytywanie…</td></tr>
+    <template v-else>
+      <tr v-for="t in threads" :key="t.id">
+        <td class="row1 icon center" :title="isNew(t) ? 'Nowe posty' : 'Brak nowych postów'">
+          {{ isHot(t) ? '🔥' : isNew(t) ? '📂' : '📁' }}
+        </td>
+        <td class="row1">
+          <span v-if="!category" class="badge">{{ t.category }}</span>
+          <RouterLink :to="`/forum/${t.id}`" class="topictitle">{{ t.title }}</RouterLink>
+          <span v-if="isNew(t)" class="new-flag">nowy</span>
+        </td>
+        <td class="row2 center">{{ t.postCount - 1 }}</td>
+        <td class="row1 center"><span class="author">{{ t.authorName }}</span></td>
+        <td class="row2 center gensmall">{{ forumDate(t.lastActivityAt) }}</td>
+      </tr>
+      <tr v-if="!threads.length"><td colspan="5" class="row1 center muted">Nie ma tu jeszcze żadnych tematów.</td></tr>
+    </template>
+  </table>
   <p v-if="error" class="error">{{ error }}</p>
-  <p v-if="loading" class="muted">Ładowanie…</p>
-  <ul v-else class="threads">
-    <li v-for="t in threads" :key="t.id" class="card">
-      <RouterLink :to="`/forum/${t.id}`" class="title">{{ t.title }}</RouterLink>
-      <div class="meta muted small-text">
-        <span class="badge">{{ t.category }}</span>
-        {{ t.authorName }} · {{ t.postCount }} {{ t.postCount === 1 ? 'post' : 'posty' }} · ostatnio {{ date(t.lastActivityAt) }}
-      </div>
-    </li>
-    <li v-if="!threads.length" class="muted">Brak wątków spełniających kryteria.</li>
-  </ul>
+
+  <table class="forumline legend">
+    <tr>
+      <td class="row2 gensmall">
+        📂 Nowe posty &nbsp; 📁 Brak nowych postów &nbsp; 🔥 Gorący temat (10+ postów)
+      </td>
+    </tr>
+  </table>
 </template>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-.form { margin-bottom: 1rem; max-width: 640px; }
-.tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.tabs button { background: #e9e3d6; color: var(--ink) !important; font-weight: 500; }
-.tabs button.active { background: var(--forest); color: #fff !important; }
-.filters { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
-.filters input[type='search'] { flex: 1; min-width: 220px; margin: 0; }
-.check { display: flex; align-items: center; gap: 0.4rem; margin: 0; white-space: nowrap; }
-.check input { width: auto; margin: 0; }
-.threads { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
-.title { font-weight: 600; font-size: 1.05rem; text-decoration: none; }
-.meta { margin-top: 0.35rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.toolbar h1 { margin: 0; }
+.new-topic { border: 0; background: none; }
+.label-cell { width: 130px; }
+.folder { font-size: 18px; float: left; margin-right: 8px; }
+.forumlink { font-weight: bold; font-size: 13px; }
+.count { width: 90px; font-weight: bold; }
+.icon { width: 34px; font-size: 16px; vertical-align: middle; }
+.topictitle { font-weight: bold; margin-left: 4px; }
+.new-flag { margin-left: 6px; font-size: 9px; font-weight: bold; color: #fff; background: #c0392b; padding: 0 3px; text-transform: uppercase; }
+.author { font-weight: bold; color: var(--olive-dark); }
+.filters { display: flex; gap: 12px; align-items: center; }
+.filters input[type='search'] { margin: 0; max-width: 360px; }
+.filters .check { margin: 0; white-space: nowrap; }
+.legend { margin-top: -4px; }
+td { vertical-align: middle !important; }
 </style>

@@ -33,7 +33,7 @@ async function save() {
 
 <template>
   <form @submit.prevent="save">
-    <h3>Dodaj znalezisko tutaj</h3>
+    <h3>Dodaj znalezisko w tym miejscu</h3>
     <label>
       Gatunek
       <select v-model="speciesId">
@@ -45,7 +45,6 @@ async function save() {
       <textarea v-model="note" placeholder="np. 5 sztuk pod brzozami" />
     </label>
     <p v-if="error" class="error small-text">{{ error }}</p>
-    <button :disabled="saving">{{ saving ? 'Zapisuję…' : 'Zapisz znalezisko' }}</button>
-    <p class="muted small-text">Znalezisko pojawi się też jako wątek na forum (przez RabbitMQ).</p>
+    <button class="main" :disabled="saving">{{ saving ? 'Zapisuję…' : 'Zapisz znalezisko' }}</button>
   </form>
 </template>

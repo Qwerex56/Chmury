@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from '../api/client'
 import type { Finding, Species, ThreadSummary } from '../api/types'
+import { forumDate } from '../forum'
 
-const findings = ref<number | null>(null)
-const species = ref<number | null>(null)
-const threads = ref<number | null>(null)
+const findings = ref<Finding[]>([])
+const species = ref<Species[]>([])
+const threads = ref<ThreadSummary[]>([])
+const loaded = ref(false)
+
+const latestThreads = computed(() =>
+  [...threads.value].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt)).slice(0, 8),
+)
+const latestFindings = computed(() => [...findings.value].sort((a, b) => b.foundAt.localeCompare(a.foundAt)).slice(0, 6))
+const posts = computed(() => threads.value.reduce((sum, t) => sum + t.postCount, 0))
+const month = new Date().getMonth() + 1
+const inSeason = computed(() => species.value.filter((s) => month >= s.seasonFrom && month <= s.seasonTo))
 
 onMounted(async () => {
   const [f, s, t] = await Promise.allSettled([
@@ -13,83 +23,111 @@ onMounted(async () => {
     api<Species[]>('/map/species'),
     api<ThreadSummary[]>('/forum/threads'),
   ])
-  if (f.status === 'fulfilled') findings.value = f.value.length
-  if (s.status === 'fulfilled') species.value = s.value.length
-  if (t.status === 'fulfilled') threads.value = t.value.length
+  if (f.status === 'fulfilled') findings.value = f.value
+  if (s.status === 'fulfilled') species.value = s.value
+  if (t.status === 'fulfilled') threads.value = t.value
+  loaded.value = true
 })
-
-const stack = [
-  ['Vue 3 + Leaflet', 'frontend'],
-  ['YARP', 'bramka API'],
-  ['.NET 10', 'Użytkownicy, Forum, Mapa'],
-  ['Python / FastAPI', 'Predykcja'],
-  ['PostgreSQL + PostGIS', 'dane i geometria'],
-  ['RabbitMQ + MassTransit', 'zdarzenia między serwisami'],
-  ['Docker Compose + Cloudflare Tunnel', 'uruchomienie'],
-]
 </script>
 
 <template>
-  <section class="hero">
-    <div>
-      <span class="badge">Etap 2 · aplikacja dla grzybiarzy</span>
-      <h1>Atlas grzybów</h1>
-      <p>
-        Mapa znalezisk, przewidywanie gdzie i jakich grzybów można się spodziewać
-        oraz forum dla grzybiarzy. W jednym miejscu.
-      </p>
-      <div class="actions">
-        <RouterLink to="/mapa" class="button">Otwórz mapę</RouterLink>
-        <RouterLink to="/forum" class="button secondary-btn">Przejdź do forum</RouterLink>
-      </div>
-    </div>
-    <div class="stats card">
-      <div><strong>{{ findings ?? '–' }}</strong><span>znalezisk z 30 dni</span></div>
-      <div><strong>{{ species ?? '–' }}</strong><span>gatunków w atlasie</span></div>
-      <div><strong>{{ threads ?? '–' }}</strong><span>wątków na forum</span></div>
-    </div>
-  </section>
+  <div class="portal">
+    <div class="left">
+      <table class="forumline">
+        <tr><th>Witamy w Atlasie Grzybów!</th></tr>
+        <tr>
+          <td class="row1 intro">
+            <img src="/favicon.svg" alt="" width="48" height="48" />
+            <p>
+              Miejsce dla wszystkich, którzy o świcie wyciągają kosz z piwnicy. Zaznaczaj swoje znaleziska na
+              <RouterLink to="/mapa">mapie</RouterLink>, sprawdzaj, gdzie w tym tygodniu może sypnąć grzybami,
+              zaglądaj do <RouterLink to="/atlas">atlasu gatunków</RouterLink> i pisz na
+              <RouterLink to="/forum">forum</RouterLink>. Darz grzyb!
+            </p>
+          </td>
+        </tr>
+      </table>
 
-  <section class="grid features">
-    <RouterLink to="/mapa" class="card feature">
-      <h3>🗺️ Mapa grzybów</h3>
-      <p class="muted">Znaleziska społeczności na mapie Polski, filtrowane po gatunku i czasie.</p>
-    </RouterLink>
-    <RouterLink to="/atlas" class="card feature">
-      <h3>📖 Atlas gatunków</h3>
-      <p class="muted">Opisy, sezon i jadalność gatunków, z aktywnością znalezisk w ostatnich dniach.</p>
-    </RouterLink>
-    <RouterLink to="/mapa" class="card feature">
-      <h3>🌦️ Predykcja</h3>
-      <p class="muted">Szanse na grzyby z pogody (Open-Meteo), sezonu gatunku i historii znalezisk, z prognozą na 7 dni.</p>
-    </RouterLink>
-    <RouterLink to="/forum" class="card feature">
-      <h3>💬 Forum</h3>
-      <p class="muted">Dyskusje, pytania o oznaczanie i automatyczne wątki z nowych znalezisk.</p>
-    </RouterLink>
-  </section>
+      <table class="forumline">
+        <tr><th colspan="3">Ostatnio aktywne tematy</th></tr>
+        <tr v-if="!loaded"><td class="row1 muted" colspan="3">Wczytywanie…</td></tr>
+        <tr v-for="t in latestThreads" :key="t.id">
+          <td class="row1"><RouterLink :to="`/forum/${t.id}`" class="topic">{{ t.title }}</RouterLink></td>
+          <td class="row2 gensmall nowrap">{{ t.authorName }}</td>
+          <td class="row1 gensmall nowrap">{{ forumDate(t.lastActivityAt) }}</td>
+        </tr>
+        <tr v-if="loaded && !latestThreads.length"><td class="row1 muted" colspan="3">Forum czeka na pierwszy temat.</td></tr>
+        <tr><td class="cat gensmall right" colspan="3"><RouterLink to="/forum">Wszystkie tematy »</RouterLink></td></tr>
+      </table>
 
-  <section class="card">
-    <h2>Stos technologiczny</h2>
-    <ul class="stack">
-      <li v-for="[tech, role] in stack" :key="tech"><strong>{{ tech }}</strong><span class="muted">{{ role }}</span></li>
-    </ul>
-  </section>
+      <table class="forumline">
+        <tr><th colspan="3">Świeże znaleziska z mapy</th></tr>
+        <tr v-for="f in latestFindings" :key="f.id">
+          <td class="row1"><span class="dot" :style="{ background: f.color }" /><b>{{ f.speciesName }}</b></td>
+          <td class="row2 gensmall">{{ f.authorName }}</td>
+          <td class="row1 gensmall nowrap">
+            <RouterLink :to="{ path: '/mapa', query: { finding: f.id } }">{{ new Date(f.foundAt).toLocaleDateString('pl-PL') }} 📍</RouterLink>
+          </td>
+        </tr>
+        <tr v-if="loaded && !latestFindings.length"><td class="row1 muted" colspan="3">W ostatnim miesiącu nikt nic nie znalazł. Czas na spacer?</td></tr>
+      </table>
+    </div>
+
+    <div class="right">
+      <table class="forumline">
+        <tr><th>Statystyki</th></tr>
+        <tr>
+          <td class="row1 gensmall stats">
+            Tematów na forum: <b>{{ threads.length }}</b><br />
+            Postów: <b>{{ posts }}</b><br />
+            Znalezisk z 30 dni: <b>{{ findings.length }}</b><br />
+            Gatunków w atlasie: <b>{{ species.length }}</b>
+          </td>
+        </tr>
+      </table>
+
+      <table class="forumline">
+        <tr><th>Teraz w sezonie</th></tr>
+        <tr>
+          <td class="row1 gensmall">
+            <template v-if="inSeason.length">
+              <div v-for="s in inSeason" :key="s.id" class="season-row">
+                <span class="dot" :style="{ background: s.color }" />
+                <RouterLink :to="{ path: '/atlas' }">{{ s.polishName }}</RouterLink>
+                <span v-if="s.edibility === 'Trujacy'" class="badge poison">trujący</span>
+              </div>
+            </template>
+            <span v-else class="muted">Zima. Grzyby śpią, grzybiarze czyszczą koszyki.</span>
+          </td>
+        </tr>
+      </table>
+
+      <table class="forumline">
+        <tr><th>Na skróty</th></tr>
+        <tr>
+          <td class="row1 shortcuts">
+            <RouterLink to="/mapa" class="button">🗺 Mapa grzybów</RouterLink>
+            <RouterLink to="/forum" class="button">💬 Forum</RouterLink>
+            <RouterLink to="/atlas" class="button">📖 Atlas gatunków</RouterLink>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 2rem; align-items: center; margin: 1rem 0 2rem; }
-.hero h1 { font-size: 2.6rem; color: var(--forest-dark); margin-top: 0.5rem; }
-.hero p { font-size: 1.1rem; max-width: 36rem; }
-.actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-.secondary-btn { background: var(--cap); }
-.stats { display: grid; gap: 1rem; }
-.stats div { display: flex; align-items: baseline; gap: 0.75rem; }
-.stats strong { font-size: 2rem; color: var(--cap); min-width: 3.5rem; }
-.features { margin-bottom: 1.5rem; }
-.feature { text-decoration: none; color: inherit; transition: transform 0.15s; }
-.feature:hover { transform: translateY(-2px); border-color: var(--moss); }
-.stack { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.stack li { display: flex; flex-direction: column; padding: 0.5rem 0.75rem; border-left: 3px solid var(--moss); background: #f7f4ec; }
-@media (max-width: 800px) { .hero { grid-template-columns: 1fr; } }
+.portal { display: grid; grid-template-columns: 1fr 260px; gap: 12px; align-items: start; }
+.intro { display: flex; gap: 12px; align-items: flex-start; }
+.intro p { margin: 0; font-size: 12px; }
+.topic { font-weight: bold; }
+.nowrap { white-space: nowrap; width: 1%; }
+.right { text-align: left; }
+.right .cat, .cat.right { text-align: right; }
+.stats { line-height: 1.9; }
+.dot { display: inline-block; width: 9px; height: 9px; border: 1px solid rgba(0, 0, 0, 0.3); margin-right: 5px; vertical-align: middle; }
+.season-row { padding: 1px 0; }
+.shortcuts { display: grid; gap: 6px; }
+.shortcuts .button { text-align: left; }
+@media (max-width: 800px) { .portal { grid-template-columns: 1fr; } }
 </style>

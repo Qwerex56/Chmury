@@ -6,11 +6,6 @@ x-dotnet-env: &dotnet-env
   RabbitMq__Host: rabbitmq
   RabbitMq__Username: atlas
   RabbitMq__Password: ${RABBITMQ_PASSWORD:-atlas}
-  # Udawana data dla całego stosu (libfaketime): sezon grzybów bez czekania. Zmień w .env (FAKETIME=...).
-  # Żeby wyłączyć: usuń trzy linie LD_PRELOAD / FAKETIME / FAKETIME_DONT_RESET w tym bloku i w prediction-api.
-  LD_PRELOAD: /usr/local/lib/libfaketime.so.1
-  FAKETIME: ${FAKETIME:-@2026-10-15 12:00:00}
-  FAKETIME_DONT_RESET: "1"
 
 x-dotnet-depends: &dotnet-depends
   postgres:
@@ -78,13 +73,23 @@ services:
     build: ./src/Services/Prediction
     environment:
       MAP_API_URL: http://map-api:8080
-      LD_PRELOAD: /usr/local/lib/libfaketime.so.1
-      FAKETIME: ${FAKETIME:-@2026-10-15 12:00:00}
-      FAKETIME_DONT_RESET: "1"
+      PREDICTION_CACHE_DIR: /data/cache
+      # Zdarzenia znalezisk z serwisu Mapa: zmiany w mapach paczkami, najwyżej raz na godzinę.
+      RABBITMQ_URL: amqp://atlas:${RABBITMQ_PASSWORD:-atlas}@rabbitmq:5672/
+      FINDING_EVENTS_DEBOUNCE_SECONDS: ${FINDING_EVENTS_DEBOUNCE_SECONDS:-3600}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      # Cache map i pogody (najpierw cache): przeżywa restarty i przebudowy obrazu.
+      - prediction-cache:/data/cache
 
   # ---------- wejście ----------
   frontend:
     build: ./frontend
+    volumes:
+      # Cache kafelków mapy (OpenStreetMap): każdy kafelek pobierany raz, przeżywa restarty.
+      - tile-cache:/var/cache/tiles
 
   gateway:
     build: { context: ., dockerfile: src/Gateway/Dockerfile }
@@ -115,3 +120,5 @@ services:
 
 volumes:
   postgres-data:
+  prediction-cache:
+  tile-cache:
