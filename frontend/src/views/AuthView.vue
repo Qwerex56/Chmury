@@ -7,10 +7,10 @@ import { auth } from '../stores/auth'
 
 const router = useRouter()
 const route = useRoute()
-const mode = ref<'login' | 'register'>('login')
-const email = ref('demo@atlas.pl')
+const mode = ref<'login' | 'register'>(route.query.tryb === 'rejestracja' ? 'register' : 'login')
+const email = ref(mode.value === 'login' ? 'demo@atlas.pl' : '')
 const userName = ref('')
-const password = ref('Grzybek123!')
+const password = ref(mode.value === 'login' ? 'Grzybek123!' : '')
 const error = ref('')
 const busy = ref(false)
 
@@ -46,25 +46,30 @@ function switchMode(next: 'login' | 'register') {
 </script>
 
 <template>
-  <div class="card auth">
-    <div class="tabs">
-      <button :class="{ active: mode === 'login' }" @click="switchMode('login')">Logowanie</button>
-      <button :class="{ active: mode === 'register' }" @click="switchMode('register')">Rejestracja</button>
-    </div>
-    <form @submit.prevent="submit">
-      <label>E-mail <input v-model="email" type="email" required autocomplete="email" /></label>
-      <label v-if="mode === 'register'">Nazwa użytkownika <input v-model="userName" required minlength="3" /></label>
-      <label>Hasło <input v-model="password" type="password" required autocomplete="current-password" /></label>
-      <p v-if="error" class="error small-text">{{ error }}</p>
-      <button :disabled="busy">{{ mode === 'login' ? 'Zaloguj' : 'Załóż konto' }}</button>
-    </form>
-    <p v-if="mode === 'login'" class="muted small-text">Konto demo: demo@atlas.pl / Grzybek123!</p>
-  </div>
+  <table class="forumline auth">
+    <tr>
+      <th class="tabs">
+        <button :class="{ active: mode === 'login' }" @click="switchMode('login')">Logowanie</button>
+        <button :class="{ active: mode === 'register' }" @click="switchMode('register')">Rejestracja</button>
+      </th>
+    </tr>
+    <tr>
+      <td class="row1">
+        <form @submit.prevent="submit">
+          <label>E-mail <input v-model="email" type="email" required autocomplete="email" /></label>
+          <label v-if="mode === 'register'">Nazwa użytkownika <input v-model="userName" required minlength="3" /></label>
+          <label>Hasło <input v-model="password" type="password" required autocomplete="current-password" /></label>
+          <p v-if="error" class="error gensmall">{{ error }}</p>
+          <button class="main" :disabled="busy">{{ mode === 'login' ? 'Zaloguj' : 'Załóż konto' }}</button>
+        </form>
+      </td>
+    </tr>
+    <tr v-if="mode === 'login'"><td class="row2 gensmall">Konto demo: <b>demo@atlas.pl</b> / <b>Grzybek123!</b></td></tr>
+  </table>
 </template>
 
 <style scoped>
-.auth { max-width: 420px; margin: 2rem auto; }
-.tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-.tabs button { flex: 1; background: #e9e3d6; color: var(--ink) !important; }
-.tabs button.active { background: var(--forest); color: #fff !important; }
+.auth { max-width: 420px; margin: 20px auto; }
+.tabs { display: flex; gap: 4px; }
+.tabs button.active { background: linear-gradient(180deg, #8fb05c, #5d7c33); color: #fff !important; border-color: #3d5520; }
 </style>
